@@ -9,7 +9,7 @@ permissions:
 jobs:
   fixtures:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Synthetic database and remediation evidence tests
@@ -45,9 +45,29 @@ jobs:
           pathlib.Path("fixture-evidence.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Local database evidence reviewer
+        run: |
+          docker run -d --name fixture-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
+          docker exec fixture-ollama ollama pull llama3.2:1b
+          python3 - <<'PY'
+          import json,urllib.request,pathlib
+          evidence=json.loads(pathlib.Path("fixture-evidence.json").read_text())
+          payload={"model":"llama3.2:1b","stream":False,"prompt":"Review these synthetic database checks. State observed results and explicitly say production Supabase is not tested. Do not invent findings. "+json.dumps(evidence),"options":{"temperature":0,"num_predict":180}}
+          req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+          with urllib.request.urlopen(req,timeout=180) as r: answer=json.load(r)["response"]
+          assert answer.strip()
+          pathlib.Path("database-review.json").write_text(json.dumps({"model":"llama3.2:1b","scope":"Unverified AI interpretation of synthetic evidence only","review":answer},indent=2))
+          print(answer)
+          PY
+      - name: Cleanup local model
+        if: always()
+        run: docker rm -f fixture-ollama || true
       - name: Retain bounded fixture evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ecosystem-fixture-evidence
-          path: fixture-evidence.json
+          path: |
+            fixture-evidence.json
+            database-review.json
           retention-days: 3

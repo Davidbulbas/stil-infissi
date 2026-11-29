@@ -10,4 +10,4 @@ const checks=[
 ['refund','Cancellation and refund information',/ramburs|restituir|rimborso|recesso|anulare/i]
 ];
 const report=checks.map(([id,description,pattern])=>({id,description,status:pattern.test(html)?'text signal found; manual review required':'not detected; investigate applicability'}));
-console.log(JSON.stringify({type:'preliminary legal content screening, not legal advice or compliance certification',jurisdiction:process.env.QA_JURISDICTION,report},null,2));
+const output=JSON.stringify({type:'preliminary legal content screening, not legal advice or compliance certification',jurisdiction:process.env.QA_JURISDICTION,report},null,2); fs.writeFileSync('legal-report.json',output); console.log(output);

@@ -99,7 +99,7 @@ jobs:
     needs: [secrets, static-security]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - name: Summarize scan job results
         env:
@@ -118,3 +118,29 @@ jobs:
           name: security-summary
           path: security-summary.json
           retention-days: 3
+      - name: Prepare local security reviewer
+        run: |
+          python3 -m venv /tmp/security-review
+          /tmp/security-review/bin/pip install 'crewai==0.130.0'
+          docker run -d --name security-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
+          docker exec security-ollama ollama pull qwen2.5:0.5b
+      - name: Review bounded scan status
+        env:
+          CREWAI_DISABLE_TELEMETRY: "true"
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          timeout 150 /tmp/security-review/bin/python - <<'PY'
+          import json
+          from crewai import Agent, Task, Crew, LLM, Process
+          evidence=json.load(open("security-summary.json"))
+          llm=LLM(model="ollama/qwen2.5:0.5b",base_url="http://127.0.0.1:11434",temperature=0,max_tokens=220)
+          a=Agent(role="Security audit reviewer",goal="Explain scan execution outcomes and coverage limits",backstory="Read-only. Never infer vulnerabilities or safety from job status alone.",llm=llm,allow_delegation=False,max_iter=2,verbose=False)
+          t=Task(description="Summarize these job outcomes in three sentences, state that ZAP is not included, and recommend manual verification of findings: "+json.dumps(evidence),expected_output="Observed status, limitation, next verification.",agent=a)
+          result=Crew(agents=[a],tasks=[t],process=Process.sequential,memory=False,verbose=False).kickoff()
+          assert result.raw.strip()
+          print(result.raw)
+          PY
+      - name: Cleanup local reviewer
+        if: always()
+        run: docker rm -f security-ollama || true

@@ -26,3 +26,7 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/qa-http.log 2>&1 &
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node qa/browser-audit.cjs
+
+      - name: Consolidate specialist reports
+        if: always()
+        run: node qa/summarize.cjs

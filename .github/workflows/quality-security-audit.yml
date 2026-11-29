@@ -94,3 +94,27 @@ jobs:
               raise SystemExit(1)
           print('Basic static HTML checks passed; full browser and legal audits are separate.')
           PY
+  security-summary:
+    name: Consolidate static scan outcomes
+    needs: [secrets, static-security]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Summarize scan job results
+        env:
+          GITLEAKS_RESULT: ${{ needs.secrets.result }}
+          SEMGREP_RESULT: ${{ needs.static-security.result }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          report={"scope":"Static scan job outcomes only; not a vulnerability inventory","scanners":{"Gitleaks":os.environ["GITLEAKS_RESULT"],"Semgrep":os.environ["SEMGREP_RESULT"]},"zap":"Separate workflow; not included"}
+          with open("security-summary.json","w") as f:
+              json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: security-summary
+          path: security-summary.json
+          retention-days: 3

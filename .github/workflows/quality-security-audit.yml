@@ -17,27 +17,34 @@ jobs:
   secrets:
     name: Detect leaked secrets
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
       - name: Scan repository for exposed secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
     # This workflow does not modify app code, databases or production deployments.
   static-security:
     name: Static security scan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Semgrep OSS scan
         run: |
           python -m pip install --disable-pip-version-check semgrep
-          semgrep scan --config p/owasp-top-ten --error --exclude node_modules --exclude dist --exclude build
+          semgrep scan --metrics=off --config p/owasp-top-ten --error --exclude node_modules --exclude dist --exclude build
   accessibility:
     name: Static accessibility lint (HTML)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: HTML accessibility checks
         run: |
           python - <<'PY'

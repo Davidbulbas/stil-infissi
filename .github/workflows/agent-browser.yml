@@ -1,0 +1,52 @@
+name: Experimental Browser Use
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/agent-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install browser agent
+        run: |
+          python3 -m venv /tmp/agent
+          /tmp/agent/bin/pip install 'browser-use==0.1.40' 'langchain-ollama==0.3.0'
+          /tmp/agent/bin/playwright install --with-deps chromium
+      - name: Prepare local model
+        run: |
+          docker run -d --name browser-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
+          docker exec browser-ollama ollama pull qwen2.5:3b
+      - name: Run synthetic browser task
+        env:
+          ANONYMIZED_TELEMETRY: "false"
+        run: |
+          mkdir -p /tmp/agent-fixture
+          echo '<html><body><h1>Demo store</h1><a href="contact.html">Contact</a></body></html>' > /tmp/agent-fixture/index.html
+          echo '<html><body><h1>Contact</h1><p>Verification code: DEMO42</p></body></html>' > /tmp/agent-fixture/contact.html
+          python3 -m http.server 8769 --bind 127.0.0.1 --directory /tmp/agent-fixture &
+          sleep 2
+          timeout 180 /tmp/agent/bin/python - <<'PY'
+          import asyncio
+          from browser_use import Agent, Browser, BrowserConfig
+          from browser_use.browser.context import BrowserContextConfig
+          from langchain_ollama import ChatOllama
+          async def main():
+              browser=Browser(config=BrowserConfig(headless=True,disable_security=False))
+              context=await browser.new_context(config=BrowserContextConfig(allowed_domains=["127.0.0.1"]))
+              try:
+                  agent=Agent(task="Open http://127.0.0.1:8769/ and follow Contact. Report the verification code.",llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",temperature=0),browser_context=context,use_vision=False)
+                  history=await agent.run(max_steps=5)
+                  assert "DEMO42" in (history.final_result() or ""), "Agent did not complete task"
+              finally:
+                  await context.close()
+                  await browser.close()
+          asyncio.run(main())
+          PY
+      - name: Cleanup
+        if: always()
+        run: docker rm -f browser-ollama || true

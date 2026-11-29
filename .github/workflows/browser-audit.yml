@@ -17,6 +17,10 @@ jobs:
         run: |
           npm install --prefix qa --no-audit --no-fund --ignore-scripts playwright@1.51.1 axe-core@4.10.3
           qa/node_modules/.bin/playwright install --with-deps chromium
+      - name: Preliminary legal content screening
+        env:
+          QA_JURISDICTION: 'Italy / EU'
+        run: node qa/legal-screen.cjs
       - name: Run isolated browser profiles
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/qa-http.log 2>&1 &

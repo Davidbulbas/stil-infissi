@@ -1,0 +1,25 @@
+name: Isolated ZAP baseline
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/zap-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  zap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download scanner
+        run: docker pull ghcr.io/zaproxy/zaproxy:stable
+      - name: Passive scan with no external network
+        run: |
+          docker run --rm --network none --user zap -v "$PWD:/site:ro" --entrypoint bash ghcr.io/zaproxy/zaproxy:stable -c '
+            set -eu
+            python3 -m http.server 8765 --directory /site --bind 127.0.0.1 >/tmp/site.log 2>&1 &
+            sleep 2
+            cd /tmp
+            zap-baseline.py -t http://127.0.0.1:8765/ -m 1 -T 3 -I
+          '

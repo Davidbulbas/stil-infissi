@@ -32,6 +32,20 @@ jobs:
           assert response.choices[0].message.content.strip()
           print(response.choices[0].message.content)
           PY
+      - name: Install CrewAI experimental coordinator
+        run: /tmp/qa-ai/bin/pip install 'crewai==0.130.0'
+      - name: Run two specialist agents on synthetic example
+        env:
+          CREWAI_DISABLE_TELEMETRY: "true"
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          timeout 120 /tmp/qa-ai/bin/python - <<'PY'
+          from crewai import Agent, Task, Crew, LLM, Process
+          llm=LLM(model="ollama/qwen2.5:0.5b",base_url="http://127.0.0.1:11434",temperature=0,max_tokens=160)
+          agents=[Agent(role=role,goal=goal,backstory="Review synthetic examples only.",llm=llm,allow_delegation=False,max_iter=2,verbose=False) for role,goal in [("Accessibility reviewer","Identify accessibility defects"),("Usability reviewer","Identify navigation defects")]]
+          tasks=[Task(description="Review a synthetic page with an unlabeled contact button and no navigation menu. Report one issue relevant to your role.",expected_output="One short finding.",agent=a) for a in agents]
+          print(Crew(agents=agents,tasks=tasks,process=Process.sequential,verbose=False,memory=False).kickoff())
+          PY
       - name: Cleanup
         if: always()
         run: docker rm -f qa-ollama || true

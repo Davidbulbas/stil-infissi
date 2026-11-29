@@ -28,6 +28,23 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITLEAKS_ENABLE_COMMENTS: 'false'
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+      - name: Record sanitized secret scan status
+        if: always()
+        env:
+          SCAN_STATUS: ${{ job.status }}
+        run: |
+          python - <<'PY'
+          import json, os
+          with open("gitleaks-status.json","w") as f:
+              json.dump({"scanner":"Gitleaks","status":os.environ["SCAN_STATUS"],"scope":"Execution status only; no secret values retained"},f)
+          PY
+      - name: Retain sanitized secret scan status
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gitleaks-status
+          path: gitleaks-status.json
+          retention-days: 3
     # This workflow does not modify app code, databases or production deployments.
   static-security:
     name: Static security scan

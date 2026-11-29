@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Start local vision model
         run: |
           docker run -d --name vision-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
@@ -34,6 +35,45 @@ jobs:
           print(answer)
           assert answer.strip().lower().strip(".!") == "red", "Synthetic visual test failed"
           PY
+      - name: Capture isolated public landing page
+        run: |
+          npm install --prefix qa --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          qa/node_modules/.bin/playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/vision-http.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node - <<'JS'
+          const {chromium}=require('./qa/node_modules/playwright');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+              await context.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:8765'&&['GET','HEAD'].includes(r.request().method())?r.continue():r.abort());
+              const page=await context.newPage();
+              await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+              await page.waitForTimeout(2000);
+              await page.screenshot({path:'vision-landing.png'});
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Review public screenshot locally
+        run: |
+          python3 - <<'PY'
+          import base64,json,urllib.request,pathlib
+          payload={"model":"llava:7b","prompt":"Describe only visible layout elements. Mention uncertainty. Do not infer functionality, legal compliance or security.","images":[base64.b64encode(pathlib.Path("vision-landing.png").read_bytes()).decode()],"stream":False,"options":{"temperature":0,"num_predict":180}}
+          req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+          with urllib.request.urlopen(req,timeout=360) as r: answer=json.load(r)["response"]
+          assert answer.strip()
+          pathlib.Path("vision-review.json").write_text(json.dumps({"scope":"Unverified local AI interpretation; public landing viewport only; external assets blocked","model":"llava:7b","review":answer},indent=2))
+          print(answer)
+          PY
+      - name: Retain visual review evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: local-vision-review
+          path: |
+            vision-review.json
+            vision-landing.png
+          retention-days: 3
       - name: Cleanup
         if: always()
         run: docker rm -f vision-ollama || true

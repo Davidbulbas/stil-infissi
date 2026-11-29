@@ -79,6 +79,28 @@ jobs:
               assert r.choices[0].message.content.strip()
               print(model,r.choices[0].message.content)
           PY
+      - name: Validate local model fallback
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        run: |
+          /tmp/qa-ai/bin/python - <<'PY'
+          import litellm
+          litellm.telemetry=False
+          def review(models):
+              attempts=[]
+              for model in models:
+                  try:
+                      r=litellm.completion(model=model,api_base="http://127.0.0.1:11434",messages=[{"role":"user","content":"Synthetic accessibility example: an unlabeled button. State the issue briefly."}],max_tokens=100,timeout=60,num_retries=0)
+                      answer=r.choices[0].message.content
+                      if not answer or not answer.strip(): raise ValueError("Empty response")
+                      return model,answer,attempts
+                  except Exception as e:
+                      attempts.append({"model":model,"error_type":type(e).__name__})
+              raise RuntimeError("All local models failed")
+          model,answer,attempts=review(["ollama/qa-nonexistent-model","ollama/llama3.2:1b"])
+          assert model=="ollama/llama3.2:1b" and len(attempts)==1
+          print("Fallback verified:",model,attempts,answer)
+          PY
       - name: Cleanup
         if: always()
         run: docker rm -f qa-ollama || true

@@ -60,6 +60,24 @@ jobs:
           pathlib.Path("database-review.json").write_text(json.dumps({"model":"llama3.2:1b","scope":"Unverified AI interpretation of synthetic evidence only","review":answer},indent=2))
           print(answer)
           PY
+      - name: Validate shared evidence handoff
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,hashlib
+          files=["fixture-evidence.json","database-review.json"]
+          records=[]
+          for name in files:
+              raw=pathlib.Path(name).read_bytes()
+              data=json.loads(raw)
+              records.append({"source":name,"sha256":hashlib.sha256(raw).hexdigest(),"status":"observed" if name=="fixture-evidence.json" else "unverified","scope":data["scope"]})
+          report={"revision":"${{ github.sha }}","records":records,"approvalRequired":True,"retentionDays":3}
+          pathlib.Path("shared-evidence-index.json").write_text(json.dumps(report,indent=2))
+          restored=json.loads(pathlib.Path("shared-evidence-index.json").read_text())
+          assert restored==report
+          for record in restored["records"]:
+              assert hashlib.sha256(pathlib.Path(record["source"]).read_bytes()).hexdigest()==record["sha256"]
+          print(json.dumps(restored))
+          PY
       - name: Cleanup local model
         if: always()
         run: docker rm -f fixture-ollama || true
@@ -70,4 +88,5 @@ jobs:
           path: |
             fixture-evidence.json
             database-review.json
+            shared-evidence-index.json
           retention-days: 3

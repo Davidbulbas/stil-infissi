@@ -9,7 +9,7 @@ permissions:
 jobs:
   local-ai:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Start local model
         run: |
@@ -100,6 +100,23 @@ jobs:
           model,answer,attempts=review(["ollama/qa-nonexistent-model","ollama/llama3.2:1b"])
           assert model=="ollama/llama3.2:1b" and len(attempts)==1
           print("Fallback verified:",model,attempts,answer)
+          PY
+      - name: Cross-model specialist collaboration
+        env:
+          CREWAI_DISABLE_TELEMETRY: "true"
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          timeout 180 /tmp/qa-ai/bin/python - <<'PY'
+          from crewai import Agent, Task, Crew, LLM, Process
+          def model(name):
+              return LLM(model="ollama/"+name,base_url="http://127.0.0.1:11434",temperature=0,max_tokens=180)
+          a=Agent(role="Accessibility specialist",goal="Identify the supplied defect",backstory="Use only synthetic evidence.",llm=model("qwen2.5:0.5b"),allow_delegation=False,max_iter=2)
+          b=Agent(role="Independent reviewer",goal="Check the specialist claim against the original evidence",backstory="Do not invent facts.",llm=model("llama3.2:1b"),allow_delegation=False,max_iter=2)
+          t=Task(description="Evidence: a button has no accessible name. Identify the defect.",expected_output="One finding.",agent=a)
+          u=Task(description="Original evidence: a button has no accessible name. Check the previous finding and state any unsupported claim.",expected_output="Short independent review.",agent=b,context=[t])
+          r=Crew(agents=[a,b],tasks=[t,u],process=Process.sequential,memory=False).kickoff()
+          assert len(r.tasks_output)==2 and all(x.raw.strip() for x in r.tasks_output)
+          print(r.raw)
           PY
       - name: Cleanup
         if: always()

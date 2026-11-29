@@ -48,3 +48,14 @@ jobs:
             timeout 100 qa/node_modules/.bin/lighthouse http://127.0.0.1:8767/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,seo,best-practices --output=json --output-path=./lighthouse-report.json --quiet
             node -e "const r=require(\"./lighthouse-report.json\"); console.log(JSON.stringify(Object.fromEntries(Object.entries(r.categories).map(([k,v])=>[k,v.score])),null,2))"
           '
+      - name: Produce bounded evidence for AI reviewers
+        if: always()
+        run: |
+          node - <<'JS'
+          const fs=require('fs');
+          const read=p=>{try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}};
+          const browser=read('audit-report.json'), legal=read('legal-report.json'), lighthouse=read('lighthouse-report.json');
+          const evidence={scope:'Local isolated test, not production; legal signals are not legal verdicts',browser:Array.isArray(browser)?browser.filter(r=>!r.persona).map(r=>({profile:r.profile,overflow:r.overflow,errorCount:r.errors?.length,accessibility:r.accessibility?.map(v=>({id:v.id,impact:v.impact,count:v.count}))})):null,legalAvailable:legal!==null,lighthouse:lighthouse?Object.fromEntries(Object.entries(lighthouse.categories).map(([k,v])=>[k,v.score])):null};
+          fs.writeFileSync('ai-evidence.json',JSON.stringify(evidence,null,2));
+          console.log(JSON.stringify(evidence,null,2));
+          JS

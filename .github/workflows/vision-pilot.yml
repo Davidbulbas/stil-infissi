@@ -9,13 +9,13 @@ permissions:
 jobs:
   vision:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Start local vision model
         run: |
           docker run -d --name vision-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
-          docker exec vision-ollama ollama pull moondream:1.8b
+          docker exec vision-ollama ollama pull llava:7b
           docker exec vision-ollama ollama list
       - name: Test visual interpretation on synthetic fixture
         run: |
@@ -26,9 +26,9 @@ jobs:
           w,h=256,256
           raw=b"".join(b"\x00"+b"".join(bytes((255,0,0) if 64<x<192 and 64<y<192 else (255,255,255)) for x in range(w)) for y in range(h))
           png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b"")
-          payload={"model":"moondream:1.8b","prompt":"What color is the square in the center? Answer in one word.","images":[base64.b64encode(png).decode()],"stream":False,"options":{"temperature":0,"num_predict":128}}
+          payload={"model":"llava:7b","prompt":"What color is the square in the center? Answer in one word.","images":[base64.b64encode(png).decode()],"stream":False,"options":{"temperature":0,"num_predict":128}}
           req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
-          with urllib.request.urlopen(req,timeout=240) as r: result=json.load(r)
+          with urllib.request.urlopen(req,timeout=360) as r: result=json.load(r)
           answer=result.get("response","")
           print({k:result.get(k) for k in ("done_reason","eval_count","prompt_eval_count")})
           print(answer)

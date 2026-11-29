@@ -33,3 +33,18 @@ jobs:
       - name: Consolidate specialist reports
         if: always()
         run: node qa/summarize.cjs
+
+      - name: Install Lighthouse
+        run: npm install --prefix qa --no-audit --no-fund --ignore-scripts lighthouse@12.4.0
+      - name: Lighthouse offline network namespace
+        run: |
+          export CHROME_PATH="$(node -e "console.log(require('./qa/node_modules/playwright').chromium.executablePath())")"
+          sudo --preserve-env=CHROME_PATH,PATH unshare --net bash -c '
+            set -eu
+            ip link set lo up
+            python3 -m http.server 8767 --bind 127.0.0.1 >/tmp/qa-lighthouse.log 2>&1 &
+            trap "kill $!" EXIT
+            for i in $(seq 1 15); do curl -fsS http://127.0.0.1:8767/ >/dev/null && break; sleep 1; done
+            timeout 100 qa/node_modules/.bin/lighthouse http://127.0.0.1:8767/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,seo,best-practices --output=json --output-path=./lighthouse-report.json --quiet
+            node -e "const r=require(\"./lighthouse-report.json\"); console.log(JSON.stringify(Object.fromEntries(Object.entries(r.categories).map(([k,v])=>[k,v.score])),null,2))"
+          '

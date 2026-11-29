@@ -30,6 +30,27 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node qa/browser-audit.cjs
 
+      - name: Install visual comparison tools
+        run: npm install --prefix qa --no-audit --no-fund --ignore-scripts pixelmatch@5.3.0 pngjs@7.0.0
+      - name: Validate screenshot comparison engine
+        run: |
+          node - <<'JS'
+          const {PNG}=require('./qa/node_modules/pngjs');
+          const compare=require('./qa/node_modules/pixelmatch');
+          const fs=require('fs');
+          const a=new PNG({width:10,height:10});
+          a.data.fill(255);
+          const b=new PNG({width:10,height:10});
+          a.data.copy(b.data);
+          if(compare(a.data,b.data,null,10,10)!==0) throw Error('Identical images differ');
+          b.data[0]=0;b.data[1]=0;b.data[2]=0;
+          if(compare(a.data,b.data,null,10,10,{includeAA:true})!==1) throw Error('Changed pixel not detected');
+          const screenshots=['mobile','tablet','desktop'].map(profile=>{
+            const p=PNG.sync.read(fs.readFileSync('audit-'+profile+'.png'));
+            return {profile,width:p.width,height:p.height,baseline:'not approved'};
+          });
+          console.log(JSON.stringify({engine:'pixelmatch',syntheticTest:'passed',screenshots},null,2));
+          JS
       - name: Consolidate specialist reports
         if: always()
         run: node qa/summarize.cjs

@@ -1,0 +1,24 @@
+name: Experimental local AI reviewer
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/local-ai-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-ai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Start local model
+        run: |
+          docker run -d --name qa-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
+          docker exec qa-ollama ollama pull qwen2.5:0.5b
+      - name: Synthetic reviewer smoke test
+        run: |
+          docker exec qa-ollama ollama run qwen2.5:0.5b "Review this synthetic website example: a contact button has no visible label. Identify the usability problem in one sentence."
+      - name: Cleanup
+        if: always()
+        run: docker rm -f qa-ollama || true

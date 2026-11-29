@@ -23,3 +23,20 @@ jobs:
             cd /tmp
             zap-baseline.py -t http://127.0.0.1:8765/ -m 1 -T 3 -I
           '
+      - name: Record sanitized ZAP status
+        if: always()
+        env:
+          SCAN_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open("zap-status.json","w") as f:
+              json.dump({"scanner":"OWASP ZAP","status":os.environ["SCAN_STATUS"],"scope":"Isolated passive baseline; warnings do not fail the scan"},f)
+          PY
+      - name: Retain sanitized ZAP status
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: zap-status
+          path: zap-status.json
+          retention-days: 3

@@ -1,0 +1,53 @@
+name: Experimental ecosystem fixtures
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ecosystem-fixtures.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Synthetic database and remediation evidence tests
+        run: |
+          python3 - <<'PY'
+          import sqlite3,json,tempfile,pathlib
+          db=sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys=ON")
+          db.executescript("CREATE TABLE customer(id INTEGER PRIMARY KEY); CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customer(id), quantity INTEGER NOT NULL CHECK(quantity>0)); INSERT INTO customer VALUES(1);")
+          checks={}
+          for label,sql in [("orphan_rejected","INSERT INTO orders VALUES(1,999,1)"),("invalid_quantity_rejected","INSERT INTO orders VALUES(2,1,0)")]:
+              try:
+                  db.execute(sql)
+                  checks[label]=False
+              except sqlite3.IntegrityError:
+                  checks[label]=True
+          db.execute("INSERT INTO orders VALUES(3,1,2)")
+          db.execute("PRAGMA query_only=ON")
+          try:
+              db.execute("DELETE FROM orders")
+              checks["readonly_rejects_write"]=False
+          except sqlite3.OperationalError:
+              checks["readonly_rejects_write"]=True
+          assert all(checks.values())
+          with tempfile.TemporaryDirectory() as d:
+              p=pathlib.Path(d)/"fixture.html"
+              p.write_text("<button></button>")
+              check=lambda: '<button>Contact</button>' in p.read_text()
+              assert not check()
+              p.write_text("<button>Contact</button>")
+              assert check()
+          report={"scope":"Synthetic SQLite and HTML fixtures only; not Supabase or production; no AI remediation yet","checks":checks,"remediation_retest":"passed","revision":"${{ github.sha }}"}
+          pathlib.Path("fixture-evidence.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
+      - name: Retain bounded fixture evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ecosystem-fixture-evidence
+          path: fixture-evidence.json
+          retention-days: 3

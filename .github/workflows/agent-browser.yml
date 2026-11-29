@@ -39,7 +39,8 @@ jobs:
               browser=Browser(config=BrowserConfig(headless=True,disable_security=False))
               context=await browser.new_context(config=BrowserContextConfig(allowed_domains=["127.0.0.1"]))
               try:
-                  agent=Agent(task="Open http://127.0.0.1:8769/ and follow Contact. Report the verification code.",llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",temperature=0),browser_context=context,use_vision=False)
+                  await context.navigate_to("http://127.0.0.1:8769/")
+                  agent=Agent(task="Follow Contact on the current page. Report the verification code.",llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",temperature=0),browser_context=context,use_vision=False)
                   history=await agent.run(max_steps=5)
                   assert "DEMO42" in (history.final_result() or ""), "Agent did not complete task"
               finally:

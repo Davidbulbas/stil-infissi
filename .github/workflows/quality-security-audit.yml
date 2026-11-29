@@ -98,7 +98,7 @@ jobs:
     name: Consolidate static scan outcomes
     needs: [secrets, static-security]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Summarize scan job results
@@ -120,7 +120,7 @@ jobs:
           retention-days: 3
       - name: Prepare local security reviewer
         run: |
-          python3 -m venv /tmp/security-review
+          python3.12 -m venv /tmp/security-review
           /tmp/security-review/bin/pip install 'crewai==0.130.0'
           docker run -d --name security-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done

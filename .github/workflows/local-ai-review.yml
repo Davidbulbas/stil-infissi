@@ -46,6 +46,26 @@ jobs:
           tasks=[Task(description="Review a synthetic page with an unlabeled contact button and no navigation menu. Report one issue relevant to your role.",expected_output="One short finding.",agent=a) for a in agents]
           print(Crew(agents=agents,tasks=tasks,process=Process.sequential,verbose=False,memory=False).kickoff())
           PY
+      - name: Test security and compliance collaboration
+        env:
+          CREWAI_DISABLE_TELEMETRY: "true"
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          timeout 150 /tmp/qa-ai/bin/python - <<'PY'
+          from crewai import Agent, Task, Crew, LLM, Process
+          llm=LLM(model="ollama/qwen2.5:0.5b",base_url="http://127.0.0.1:11434",temperature=0,max_tokens=200)
+          def specialist(role,goal):
+              return Agent(role=role,goal=goal,backstory="Synthetic audit only. Never invent evidence or legal conclusions.",llm=llm,allow_delegation=False,max_iter=2,verbose=False)
+          security=specialist("Security reviewer","Interpret security evidence")
+          legal=specialist("Compliance reviewer","Flag privacy and consumer disclosure concerns for human review")
+          coordinator=specialist("Audit coordinator","Cross-check findings against evidence and preserve uncertainty")
+          a=Task(description="Synthetic evidence: HTTP response lacks Content-Security-Policy. Explain the concern without claiming exploitation.",expected_output="Evidence and security concern.",agent=security)
+          b=Task(description="Synthetic Italian contact form collects email; privacy notice not visible in supplied fixture. Flag a potential issue, not a legal verdict.",expected_output="Evidence, uncertainty and human review recommendation.",agent=legal,context=[a])
+          c=Task(description="Combine both prior findings. Separate security from compliance and distinguish observations from unverified claims.",expected_output="Two labeled findings and next verification steps.",agent=coordinator,context=[a,b])
+          result=Crew(agents=[security,legal,coordinator],tasks=[a,b,c],process=Process.sequential,memory=False,verbose=False).kickoff()
+          assert len(result.tasks_output)==3
+          print(result)
+          PY
       - name: Cleanup
         if: always()
         run: docker rm -f qa-ollama || true

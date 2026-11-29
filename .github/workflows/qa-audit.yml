@@ -1,0 +1,31 @@
+name: QA audit (read-only)
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  static-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan for leaked credentials (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan repository (Semgrep)
+        run: |
+          python -m pip install --disable-pip-version-check semgrep
+          semgrep scan --config p/owasp-top-ten --config p/secrets --error . 
+      - name: Basic HTML structural review
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          files=list(Path('.').rglob('*.html'))
+          assert files, 'No HTML files found'
+          for p in files:
+              s=p.read_text(encoding='utf-8')
+              assert '<html' in s.lower() and '</html>' in s.lower(), f'Invalid HTML structure: {p}'
+              print(f'{p}: HTML structure present, {len(re.findall(r"<script\\b",s,re.I))} scripts')
+          PY

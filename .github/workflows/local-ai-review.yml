@@ -9,7 +9,7 @@ permissions:
 jobs:
   local-ai:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Start local model
         run: |
@@ -65,6 +65,19 @@ jobs:
           result=Crew(agents=[security,legal,coordinator],tasks=[a,b,c],process=Process.sequential,memory=False,verbose=False).kickoff()
           assert len(result.tasks_output)==3
           print(result)
+          PY
+      - name: Test alternative local model
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        run: |
+          docker exec qa-ollama ollama pull llama3.2:1b
+          /tmp/qa-ai/bin/python - <<'PY'
+          import litellm
+          litellm.telemetry=False
+          for model in ("ollama/qwen2.5:0.5b","ollama/llama3.2:1b"):
+              r=litellm.completion(model=model,api_base="http://127.0.0.1:11434",messages=[{"role":"user","content":"Synthetic audit: a button has no accessible name. Identify the issue in one sentence."}],max_tokens=100,timeout=90)
+              assert r.choices[0].message.content.strip()
+              print(model,r.choices[0].message.content)
           PY
       - name: Cleanup
         if: always()

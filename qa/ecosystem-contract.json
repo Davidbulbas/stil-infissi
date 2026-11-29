@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "scope": "Experimental only",
+  "evidence": {
+    "revision": "Required exact commit SHA",
+    "source": "Tool or agent role",
+    "status": [
+      "observed",
+      "pending",
+      "unavailable",
+      "unverified"
+    ],
+    "finding": "No personal data or secrets",
+    "limitations": "Required"
+  },
+  "workflow": [
+    "collect evidence",
+    "specialist review",
+    "cross-model verification",
+    "coordinator",
+    "human approval",
+    "isolated remediation",
+    "retest"
+  ],
+  "memory": {
+    "status": "planned",
+    "storage": "bounded reports only",
+    "retention": "3 days for existing artifacts"
+  },
+  "database": {
+    "status": "planned",
+    "scope": "synthetic fixtures and schema review; no production writes"
+  },
+  "customers": {
+    "status": "planned",
+    "scope": "isolated test accounts and synthetic journeys"
+  },
+  "deployment": {
+    "automatic": false,
+    "approvalRequired": true
+  }
+}

@@ -19,6 +19,19 @@ jobs:
       - name: Synthetic reviewer smoke test
         run: |
           docker exec qa-ollama ollama run qwen2.5:0.5b "Review this synthetic website example: a contact button has no visible label. Identify the usability problem in one sentence."
+      - name: Install LiteLLM adapter
+        run: python3 -m venv /tmp/qa-ai && /tmp/qa-ai/bin/pip install 'litellm==1.67.2'
+      - name: Test local model through common adapter
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        run: |
+          /tmp/qa-ai/bin/python - <<'PY'
+          import litellm
+          litellm.telemetry = False
+          response = litellm.completion(model="ollama/qwen2.5:0.5b", api_base="http://127.0.0.1:11434", messages=[{"role":"user","content":"Name one usability issue with an unlabeled button."}], max_tokens=80, timeout=60)
+          assert response.choices[0].message.content.strip()
+          print(response.choices[0].message.content)
+          PY
       - name: Cleanup
         if: always()
         run: docker rm -f qa-ollama || true

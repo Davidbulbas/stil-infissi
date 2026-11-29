@@ -10,6 +10,7 @@ const fs=require('node:fs');
  const page=await context.newPage();const errors=[];const blocked=[];page.on('requestfailed',r=>{if(!r.url().startsWith('http://127.0.0.1:8765/'))blocked.push(new URL(r.url()).hostname)});
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+ await page.evaluate(async()=>{await Promise.race([Promise.allSettled(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished)),new Promise(r=>setTimeout(r,2500))]);});
  await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
  const axe=await page.evaluate(async()=>await axe.run());
  await page.screenshot({path:'audit-'+profile.name+'.png',fullPage:true,timeout:15000});

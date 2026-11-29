@@ -39,6 +39,23 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check semgrep
           semgrep scan --metrics=off --config p/owasp-top-ten --error --exclude node_modules --exclude dist --exclude build
+      - name: Record sanitized scan outcome
+        if: always()
+        env:
+          SCAN_STATUS: ${{ job.status }}
+        run: |
+          python - <<'PY'
+          import json, os
+          with open("semgrep-status.json","w") as f:
+              json.dump({"scanner":"Semgrep","status":os.environ["SCAN_STATUS"],"scope":"Static OWASP rules; status alone does not certify security"},f)
+          PY
+      - name: Retain sanitized scan outcome
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: semgrep-status
+          path: semgrep-status.json
+          retention-days: 3
   accessibility:
     name: Static accessibility lint (HTML)
     runs-on: ubuntu-latest

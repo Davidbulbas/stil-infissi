@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Validate isolated project memory
+        run: python3 qa/project-memory.py
       - name: Validate specialist evidence contracts
         run: python3 qa/specialist-contracts.py
       - name: Validate delegation policy
@@ -166,7 +168,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json","project-memory.json"]
           records=[]
           for name in files:
               if not pathlib.Path(name).is_file():
@@ -200,5 +202,6 @@ jobs:
             parallel-benchmark.json
             delegation-policy.json
             specialist-contracts.json
+            project-memory.json
             shared-evidence-index.json
           retention-days: 14

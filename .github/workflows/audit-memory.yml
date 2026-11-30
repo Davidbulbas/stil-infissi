@@ -1,0 +1,45 @@
+name: Experimental audit memory validation
+on:
+  pull_request:
+    paths:
+      - 'audit-memory/**'
+      - '.github/workflows/audit-memory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate and summarize persistent evidence
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, statistics
+          data=json.loads(pathlib.Path("audit-memory/browser-history.json").read_text())
+          assert data["schemaVersion"]==1
+          records=data["records"]
+          assert records
+          seen=set()
+          for r in records:
+              assert re.fullmatch("[a-f0-9]{40}",r["revision"])
+              assert type(r["runId"]) is int and r["runId"]>0 and r["runId"] not in seen
+              seen.add(r["runId"])
+              assert r["status"] in ("success","failure")
+              assert type(r["trials"]) is int and r["trials"]>0
+              assert 0<=r["taskPassed"]<=r["trials"]
+              assert (r["status"]=="success")== (r["taskPassed"]==r["trials"])
+              if "navigationPassed" in r: assert r["taskPassed"]<=r["navigationPassed"]<=r["trials"]
+              if "seconds" in r: assert len(r["seconds"])==r["trials"] and all(0<=s<=900 for s in r["seconds"])
+          report={"scope":data["scope"],"records":len(records),"totalTrials":sum(r["trials"] for r in records),"passedTasks":sum(r["taskPassed"] for r in records),"knownNavigation":[{"runId":r["runId"],"passed":r["navigationPassed"],"trials":r["trials"]} for r in records if "navigationPassed" in r],"observations":[{"runId":r["runId"],"finding":r["finding"],"meanSeconds":round(statistics.mean(r["seconds"]),2) if "seconds" in r else None} for r in records],"approvalRequired":True}
+          pathlib.Path("memory-summary.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: audit-memory-summary
+          path: memory-summary.json
+          retention-days: 14

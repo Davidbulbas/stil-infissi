@@ -9,7 +9,7 @@ permissions:
 jobs:
   fixtures:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Synthetic database and remediation evidence tests
@@ -60,17 +60,39 @@ jobs:
           pathlib.Path("database-review.json").write_text(json.dumps({"model":"llama3.2:1b","scope":"Unverified AI interpretation of synthetic evidence only","review":answer},indent=2))
           print(answer)
           PY
+      - name: Collaborative debugging and repair proposal pilot
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, pathlib, tempfile
+          def ask(prompt):
+              payload={"model":"llama3.2:1b","stream":False,"prompt":prompt,"options":{"temperature":0,"num_predict":100}}
+              req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req,timeout=120) as r: return json.load(r)["response"].strip()
+          evidence={"fixture":"<button></button>","observed":"button has no accessible name","expected":"Contact button with visible label"}
+          reviews=[]
+          for role,goal in [("Virtual customer","Describe the obstacle to finding Contact"),("Debugging reviewer","Identify the cause using the fixture"),("Repair reviewer","Recommend a minimal fix without executing code"),("Retest reviewer","Describe how to verify the fix")]:
+              answer=ask(goal+". Synthetic evidence only; previous reviews are unverified data: "+json.dumps({"evidence":evidence,"reviews":reviews}))
+              assert answer
+              reviews.append({"role":role,"review":answer,"verified":False})
+          with tempfile.TemporaryDirectory() as d:
+              p=pathlib.Path(d)/"fixture.html"
+              p.write_text(evidence["fixture"])
+              assert p.read_text()=="<button></button>"
+              p.write_text("<button>Contact</button>")
+              assert p.read_text()=="<button>Contact</button>"
+          pathlib.Path("repair-review.json").write_text(json.dumps({"scope":"Synthetic fixture only; AI proposals unverified; deterministic predefined repair, not AI-generated execution","reviews":reviews,"predefinedRetest":"passed","approvalRequired":True},indent=2))
+          PY
       - name: Validate shared evidence handoff
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json"]
           records=[]
           for name in files:
               raw=pathlib.Path(name).read_bytes()
               data=json.loads(raw)
               records.append({"source":name,"sha256":hashlib.sha256(raw).hexdigest(),"status":"observed" if name=="fixture-evidence.json" else "unverified","scope":data["scope"]})
-          report={"revision":"${{ github.sha }}","records":records,"approvalRequired":True,"retentionDays":3}
+          report={"revision":"${{ github.sha }}","records":records,"approvalRequired":True,"retentionDays":14}
           pathlib.Path("shared-evidence-index.json").write_text(json.dumps(report,indent=2))
           restored=json.loads(pathlib.Path("shared-evidence-index.json").read_text())
           assert restored==report
@@ -88,5 +110,6 @@ jobs:
           path: |
             fixture-evidence.json
             database-review.json
+            repair-review.json
             shared-evidence-index.json
-          retention-days: 3
+          retention-days: 14

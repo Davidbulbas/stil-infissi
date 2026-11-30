@@ -31,6 +31,10 @@ jobs:
         env:
           QA_JURISDICTION: 'Italy / EU'
         run: node qa/legal-screen.cjs
+      - name: Inventory legal text signals across HTML pages
+        run: |
+          node qa/legal-site-inventory-tests.cjs
+          node qa/legal-site-inventory.cjs
       - name: Run isolated browser profiles
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/qa-http.log 2>&1 &
@@ -121,8 +125,8 @@ jobs:
           node - <<'JS'
           const fs=require('fs');
           const read=p=>{try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}};
-          const browser=read('audit-report.json'), legal=read('legal-report.json'), lighthouse=read('lighthouse-report.json');
-          const evidence={security:read('security-context.json'),visual:read('visual-report.json'),scope:'Local isolated test, not production; legal signals are not legal verdicts',browser:Array.isArray(browser)?browser.filter(r=>!r.persona).map(r=>({profile:r.profile,overflow:r.overflow,errorCount:r.errors?.length,accessibility:r.accessibility?.map(v=>({id:v.id,impact:v.impact,count:v.count}))})):null,legal:legal?{jurisdiction:legal.jurisdiction,checks:legal.report?.map(r=>({id:r.id,status:r.status}))}:null,lighthouse:lighthouse?Object.fromEntries(Object.entries(lighthouse.categories).map(([k,v])=>[k,v.score])):null};
+          const browser=read('audit-report.json'), legal=read('legal-report.json'), legalSite=read('legal-site-inventory.json'), lighthouse=read('lighthouse-report.json');
+          const evidence={security:read('security-context.json'),visual:read('visual-report.json'),scope:'Local isolated test, not production; legal signals are not legal verdicts',browser:Array.isArray(browser)?browser.filter(r=>!r.persona).map(r=>({profile:r.profile,overflow:r.overflow,errorCount:r.errors?.length,accessibility:r.accessibility?.map(v=>({id:v.id,impact:v.impact,count:v.count}))})):null,legal:legal?{jurisdiction:legal.jurisdiction,checks:legal.report?.map(r=>({id:r.id,status:r.status}))}:null,legalSite:legalSite?{pagesChecked:legalSite.pagesChecked,missingTextSignals:legalSite.missingTextSignals,needsHumanLegalReview:legalSite.needsHumanLegalReview,legallyCompliant:legalSite.legallyCompliant}:null,lighthouse:lighthouse?Object.fromEntries(Object.entries(lighthouse.categories).map(([k,v])=>[k,v.score])):null};
           fs.writeFileSync('ai-evidence.json',JSON.stringify(evidence,null,2));
           console.log(JSON.stringify(evidence,null,2));
           JS
@@ -131,7 +135,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: bounded-ai-evidence
-          path: ai-evidence.json
+          path: |
+            ai-evidence.json
+            legal-site-inventory.json
           retention-days: 3
           if-no-files-found: error
       - name: Install local review dependencies

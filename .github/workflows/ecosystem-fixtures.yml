@@ -82,11 +82,52 @@ jobs:
               assert p.read_text()=="<button>Contact</button>"
           pathlib.Path("repair-review.json").write_text(json.dumps({"scope":"Synthetic fixture only; AI proposals unverified; deterministic predefined repair, not AI-generated execution","reviews":reviews,"predefinedRetest":"passed","approvalRequired":True},indent=2))
           PY
+      - name: Test constrained AI repair selection
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, pathlib
+          from html.parser import HTMLParser
+          class Buttons(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.active=False; self.labels=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=="button": self.active=True; self.labels.append("")
+              def handle_data(self,data):
+                  if self.active: self.labels[-1]+=data
+              def handle_endtag(self,tag):
+                  if tag=="button": self.active=False
+          def valid(html,expected):
+              p=Buttons(); p.feed(html); return p.labels==[expected]
+          def apply(html,action,expected):
+              if type(action) is not dict or set(action)!={"label"} or action["label"]!=expected or html!="<button></button>": raise ValueError("Rejected repair")
+              return "<button>"+expected+"</button>"
+          for bad in [{"label":"<script>"},{"label":"Contact","command":"run"},None]:
+              try: apply("<button></button>",bad,"Contact")
+              except ValueError: continue
+              raise AssertionError("Unsafe action accepted")
+          results=[]
+          for expected in ["Contact","Continue","Confirm"]:
+              html="<button></button>"
+              assert not valid(html,expected)
+              payload={"model":"llama3.2:1b","stream":False,"format":"json","prompt":"Return a JSON object with exactly one key label, containing this required button label: "+expected,"options":{"temperature":0,"num_predict":60}}
+              req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=90) as r: action=json.loads(json.load(r)["response"])
+                  repaired=apply(html,action,expected)
+                  passed=valid(repaired,expected)
+              except (ValueError,TypeError,KeyError):
+                  passed=False
+              results.append({"expected":expected,"passed":passed})
+          report={"scope":"Synthetic constrained label selection; no arbitrary code execution or production access","results":results,"approvalRequired":True}
+          pathlib.Path("constrained-repair.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          assert all(r["passed"] for r in results)
+          PY
       - name: Validate shared evidence handoff
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json","repair-review.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json"]
           records=[]
           for name in files:
               raw=pathlib.Path(name).read_bytes()
@@ -104,6 +145,7 @@ jobs:
         if: always()
         run: docker rm -f fixture-ollama || true
       - name: Retain bounded fixture evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ecosystem-fixture-evidence
@@ -111,5 +153,6 @@ jobs:
             fixture-evidence.json
             database-review.json
             repair-review.json
+            constrained-repair.json
             shared-evidence-index.json
           retention-days: 14

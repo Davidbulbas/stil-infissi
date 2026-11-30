@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "scope": "Experimental synthetic browser tests only; no production access",
+  "records": [
+    {
+      "revision": "6a5813ed777db69b3cf47fce54e27bce2ca14b4c",
+      "runId": 46368456806,
+      "status": "failure",
+      "trials": 3,
+      "navigationPassed": 3,
+      "taskPassed": 0,
+      "seconds": [
+        4.62,
+        1.89,
+        2.05
+      ],
+      "finding": "Model returned literal example code instead of observed value"
+    },
+    {
+      "revision": "cc2b30bea15365b3ed4b8bee153a5a9a62290856",
+      "runId": 46373236148,
+      "status": "failure",
+      "trials": 4,
+      "taskPassed": 0,
+      "finding": "Ollama HTTP 500; exact cause unconfirmed"
+    },
+    {
+      "revision": "5d4bc553e4d624432237767cb6b5be5fbff1e94c",
+      "runId": 46375204470,
+      "status": "failure",
+      "trials": 4,
+      "taskPassed": 0,
+      "finding": "Invalid actions rejected; JSON mode restored"
+    }
+  ],
+  "policy": {
+    "verifiedResultsOnly": true,
+    "approvalRequiredForDeployment": true,
+    "containsPersonalData": false
+  }
+}

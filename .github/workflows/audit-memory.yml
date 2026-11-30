@@ -55,10 +55,41 @@ jobs:
           pathlib.Path("workflow-status.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Evaluate experimental coordination policy
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          required=["Quality and Security Audit","Isolated ZAP baseline","Isolated browser audit","Experimental ecosystem fixtures","Experimental local AI reviewer","Experimental local vision reviewer","Experimental validated browser agent"]
+          def evaluate(report):
+              latest={}
+              for r in report["runs"]:
+                  if r["name"] not in latest or r["id"]>latest[r["name"]]["id"]: latest[r["name"]]=r
+              issues=[]
+              for name in required:
+                  r=latest.get(name)
+                  if not r: issues.append({"name":name,"reason":"missing"})
+                  elif r["status"]!="completed": issues.append({"name":name,"reason":"pending"})
+                  elif r["conclusion"]!="success": issues.append({"name":name,"reason":r["conclusion"] or "unknown"})
+              if report["truncated"]: issues.append({"name":"collector","reason":"truncated"})
+              return {"headRevision":report["headRevision"],"required":required,"issues":issues,"eligibleForHumanReview":not issues,"deploymentAuthorized":False,"approvalRequired":True}
+          fixture={"headRevision":"synthetic","truncated":False,"runs":[{"name":n,"id":i,"status":"completed","conclusion":"success"} for i,n in enumerate(required)]}
+          assert evaluate(fixture)["eligibleForHumanReview"]
+          assert not evaluate(fixture)["deploymentAuthorized"]
+          fixture["runs"][0]["conclusion"]="failure"
+          assert not evaluate(fixture)["eligibleForHumanReview"]
+          fixture["runs"].pop()
+          assert any(x["reason"]=="missing" for x in evaluate(fixture)["issues"])
+          fixture["runs"][1]["status"]="in_progress"
+          assert any(x["reason"]=="pending" for x in evaluate(fixture)["issues"])
+          report=evaluate(json.loads(pathlib.Path("workflow-status.json").read_text()))
+          pathlib.Path("coordination-decision.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: audit-memory-summary
           path: |
             memory-summary.json
             workflow-status.json
+            coordination-decision.json
           retention-days: 14

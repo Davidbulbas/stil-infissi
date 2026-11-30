@@ -31,6 +31,21 @@
       "trials": 4,
       "taskPassed": 0,
       "finding": "Invalid actions rejected; JSON mode restored"
+    },
+    {
+      "revision": "af41d0dce3804fff8234a125e0efa3fa310510ef",
+      "runId": 46376353285,
+      "status": "failure",
+      "trials": 4,
+      "navigationPassed": 4,
+      "taskPassed": 0,
+      "seconds": [
+        5.19,
+        2.45,
+        2.44,
+        2.62
+      ],
+      "finding": "All Contact links selected correctly; model proposed click on page with no links; validator rejected action"
     }
   ],
   "policy": {

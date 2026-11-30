@@ -119,6 +119,8 @@ jobs:
                           if entry.filename not in allowed: continue
                           if entry.file_size>250000: raise ValueError("Oversize evidence")
                           data=json.loads(z.read(entry))
+                          if not isinstance(data,dict): raise ValueError("Evidence must be a JSON object")
+                          if any(x["artifactId"]==a["artifactId"] and x["file"]==entry.filename for x in imported): raise ValueError("Duplicate evidence entry")
                           imported.append({"artifactId":a["artifactId"],"runId":a["runId"],"file":entry.filename,"data":data})
               except Exception as e: errors.append({"artifactId":a["artifactId"],"reason":type(e).__name__})
           report={"headRevision":index["headRevision"],"scope":"Digest checked artifact JSON; AI claims remain unverified","imported":imported,"errors":errors}
@@ -173,7 +175,17 @@ jobs:
               for x in memory["imported"]:
                   name=x.get("file")
                   owner=latest.get(owners.get(name))
-                  if owner and owner["status"]=="completed" and owner["conclusion"]=="success" and x.get("runId")==owner["id"]: present.add(name)
+                  if owner and owner["status"]=="completed" and owner["conclusion"]=="success" and x.get("runId")==owner["id"]:
+                      data=x.get("data",{})
+                      if name=="constrained-repair.json":
+                          results=data.get("results",[])
+                          if not isinstance(results,list) or len(results)!=3 or not all(isinstance(r,dict) and r.get("passed") is True for r in results):
+                              incidents.append({"source":name,"reason":"repair results invalid"})
+                              continue
+                      if name=="repair-isolation.json" and data.get("passed") is not True:
+                          incidents.append({"source":name,"reason":"isolation not passed"})
+                          continue
+                      present.add(name)
               for missing in sorted(required_files-present): incidents.append({"source":"evidence","reason":"missing "+missing})
               if not status["complete"]: incidents.append({"source":"collector","reason":"incomplete"})
               same=status["headRevision"]==decision["headRevision"]==memory["headRevision"]
@@ -181,12 +193,13 @@ jobs:
               return {"headRevision":status["headRevision"],"incidents":incidents,"readyForReview":same and not incidents and decision["eligibleForHumanReview"],"deploymentAuthorized":False,"humanApprovalRequired":True}
           s={"headRevision":"fixture","complete":True,"runs":[{"name":n,"id":i,"status":"completed","conclusion":"success"} for i,n in enumerate(["Experimental ecosystem fixtures","Experimental validated browser agent","Isolated browser audit"],1)]}
           d={"headRevision":"fixture","issues":[],"eligibleForHumanReview":True}
-          m={"headRevision":"fixture","errors":[],"imported":[{"file":n,"runId":2 if n=="validated-browser-evidence.json" else 3 if n=="agent-findings.json" else 1} for n in ["validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"]]}
+          m={"headRevision":"fixture","errors":[],"imported":[{"file":n,"data":{"passed":True,"results":[{"passed":True} for _ in range(3)]},"runId":2 if n=="validated-browser-evidence.json" else 3 if n=="agent-findings.json" else 1} for n in ["validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"]]}
           assert assess(s,d,m)["readyForReview"]
           assert not assess(s,d,m)["deploymentAuthorized"]
           assert not assess(s,d,{**m,"headRevision":"other"})["readyForReview"]
           assert not assess(s,d,{**m,"imported":[]})["readyForReview"]
           assert not assess(s,d,{**m,"imported":m["imported"][:-1]})["readyForReview"]
+          assert not assess(s,d,{**m,"imported":[{**x,"data":{}} if x["file"]=="constrained-repair.json" else x for x in m["imported"]]})["readyForReview"]
           assert not assess(s,d,{**m,"imported":[{**x,"runId":999} for x in m["imported"]]})["readyForReview"]
           assert not assess({**s,"complete":False},d,m)["readyForReview"]
           assert not assess(s,{**d,"issues":[{"name":"QA","reason":"failure"}]},m)["readyForReview"]

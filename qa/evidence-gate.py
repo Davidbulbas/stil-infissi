@@ -5,7 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
-SOURCES = frozenset('fixture-evidence database-review repair-review constrained-repair repair-isolation parallel-benchmark delegation-policy specialist-contracts project-memory specialist-ai task-planner orchestrator-dry-run compliance-inventory'.split())
+SOURCES = frozenset('fixture-evidence database-review repair-review constrained-repair repair-isolation parallel-benchmark delegation-policy specialist-contracts project-memory specialist-ai task-planner orchestrator-dry-run compliance-inventory dependency-inventory'.split())
 PROJECTS = {'stil-infissi', 'shopinternat', 'republicanshop'}
 
 def inspect(index, directory):
@@ -62,6 +62,9 @@ def inspect(index, directory):
             continue
         if doc.get('passed') is False:
             failures.append(name)
+        if name == 'dependency-inventory.json':
+            if doc.get('needsHumanReview') is not True or doc.get('securityCompliant', 'missing') is not None or doc.get('productionReleaseAuthorized') is not False:
+                errors.append({'source': name, 'reason': 'invalid_dependency_review_contract'})
         if name == 'compliance-inventory.json':
             projects = doc.get('projects')
             if type(projects) is not list or not projects or any(
@@ -86,6 +89,8 @@ def tests():
         for source in sorted(SOURCES):
             name = source + '.json'
             doc = {'scope': 'synthetic-only', 'passed': True}
+            if source == 'dependency-inventory':
+                doc.update({'needsHumanReview': True, 'securityCompliant': None, 'productionReleaseAuthorized': False})
             if source == 'compliance-inventory':
                 doc['projects'] = [{'needsHumanLegalReview': True, 'legallyCompliant': None}]
             data = json.dumps(doc).encode()

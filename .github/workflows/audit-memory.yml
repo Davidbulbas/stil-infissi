@@ -75,7 +75,10 @@ jobs:
           allowed={"bounded-ai-evidence","collaborative-review","validated-browser-evidence","ecosystem-fixture-evidence","audit-memory-summary"}
           records=[]
           errors=[]
+          latest={}
           for run in status["runs"]:
+              if run["name"] not in latest or run["id"]>latest[run["name"]]["id"]: latest[run["name"]]=run
+          for run in latest.values():
               if run["status"]!="completed": continue
               url="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+str(run["id"])+"/artifacts?per_page=100"
               req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
@@ -160,20 +163,31 @@ jobs:
               incidents=[{"source":x["name"],"reason":x["reason"]} for x in decision["issues"]]
               incidents += [{"source":"evidence","reason":x["reason"]} for x in memory["errors"]]
               required_files={"validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"}
-              present={x.get("file") for x in memory["imported"]}
+              owners={n:"Experimental ecosystem fixtures" for n in required_files}
+              owners["validated-browser-evidence.json"]="Experimental validated browser agent"
+              owners["agent-findings.json"]="Isolated browser audit"
+              latest={}
+              for r in status.get("runs",[]):
+                  if r["name"] not in latest or r["id"]>latest[r["name"]]["id"]: latest[r["name"]]=r
+              present=set()
+              for x in memory["imported"]:
+                  name=x.get("file")
+                  owner=latest.get(owners.get(name))
+                  if owner and owner["status"]=="completed" and owner["conclusion"]=="success" and x.get("runId")==owner["id"]: present.add(name)
               for missing in sorted(required_files-present): incidents.append({"source":"evidence","reason":"missing "+missing})
               if not status["complete"]: incidents.append({"source":"collector","reason":"incomplete"})
               same=status["headRevision"]==decision["headRevision"]==memory["headRevision"]
               if not same: incidents.append({"source":"revision","reason":"mismatch"})
               return {"headRevision":status["headRevision"],"incidents":incidents,"readyForReview":same and not incidents and decision["eligibleForHumanReview"],"deploymentAuthorized":False,"humanApprovalRequired":True}
-          s={"headRevision":"fixture","complete":True}
+          s={"headRevision":"fixture","complete":True,"runs":[{"name":n,"id":i,"status":"completed","conclusion":"success"} for i,n in enumerate(["Experimental ecosystem fixtures","Experimental validated browser agent","Isolated browser audit"],1)]}
           d={"headRevision":"fixture","issues":[],"eligibleForHumanReview":True}
-          m={"headRevision":"fixture","errors":[],"imported":[{"file":n} for n in ["validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"]]}
+          m={"headRevision":"fixture","errors":[],"imported":[{"file":n,"runId":2 if n=="validated-browser-evidence.json" else 3 if n=="agent-findings.json" else 1} for n in ["validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"]]}
           assert assess(s,d,m)["readyForReview"]
           assert not assess(s,d,m)["deploymentAuthorized"]
           assert not assess(s,d,{**m,"headRevision":"other"})["readyForReview"]
           assert not assess(s,d,{**m,"imported":[]})["readyForReview"]
           assert not assess(s,d,{**m,"imported":m["imported"][:-1]})["readyForReview"]
+          assert not assess(s,d,{**m,"imported":[{**x,"runId":999} for x in m["imported"]]})["readyForReview"]
           assert not assess({**s,"complete":False},d,m)["readyForReview"]
           assert not assess(s,{**d,"issues":[{"name":"QA","reason":"failure"}]},m)["readyForReview"]
           report=assess(*[json.loads(pathlib.Path(p).read_text()) for p in ["workflow-status.json","coordination-decision.json","run-memory.json"]])

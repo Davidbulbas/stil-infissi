@@ -109,27 +109,35 @@ jobs:
           for expected in ["Contact","Continue","Confirm"]:
               html="<button></button>"
               assert not valid(html,expected)
-              payload={"model":"llama3.2:1b","stream":False,"format":"json","prompt":"Return a JSON object with exactly one key label, containing this required button label: "+expected,"options":{"temperature":0,"num_predict":60}}
+              payload={"model":"llama3.2:1b","stream":False,"format":"json","prompt":"Copy the required label exactly into the JSON field named label. Required label: "+expected+". JSON object only.","options":{"temperature":0,"num_predict":60}}
               req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+              raw=None
+              reason=None
               try:
-                  with urllib.request.urlopen(req,timeout=90) as r: action=json.loads(json.load(r)["response"])
+                  with urllib.request.urlopen(req,timeout=90) as r: raw=json.load(r)["response"]
+                  action=json.loads(raw)
                   repaired=apply(html,action,expected)
                   passed=valid(repaired,expected)
-              except (ValueError,TypeError,KeyError):
+              except (ValueError,TypeError,KeyError) as e:
                   passed=False
-              results.append({"expected":expected,"passed":passed})
+                  reason=str(e)[:200]
+              results.append({"expected":expected,"passed":passed,"raw":raw,"rejection":reason})
           report={"scope":"Synthetic constrained label selection; no arbitrary code execution or production access","results":results,"approvalRequired":True}
           pathlib.Path("constrained-repair.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           assert all(r["passed"] for r in results)
           PY
       - name: Validate shared evidence handoff
+        if: always()
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
           files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json"]
           records=[]
           for name in files:
+              if not pathlib.Path(name).is_file():
+                  records.append({"source":name,"status":"missing"})
+                  continue
               raw=pathlib.Path(name).read_bytes()
               data=json.loads(raw)
               records.append({"source":name,"sha256":hashlib.sha256(raw).hexdigest(),"status":"observed" if name=="fixture-evidence.json" else "unverified","scope":data["scope"]})
@@ -138,7 +146,7 @@ jobs:
           restored=json.loads(pathlib.Path("shared-evidence-index.json").read_text())
           assert restored==report
           for record in restored["records"]:
-              assert hashlib.sha256(pathlib.Path(record["source"]).read_bytes()).hexdigest()==record["sha256"]
+              if record["status"]!="missing": assert hashlib.sha256(pathlib.Path(record["source"]).read_bytes()).hexdigest()==record["sha256"]
           print(json.dumps(restored))
           PY
       - name: Cleanup local model

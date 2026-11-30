@@ -30,6 +30,9 @@ def tests():
     assert report["plannedCount"]==4
     assert [[x["id"] for x in batch] for batch in report["batches"]]==[["architecture","privacy"],["api"],["qa"]]
     assert report["deploymentAuthorized"] is False and report["executionPerformed"] is False
+    assert orchestrate([])["plannedCount"]==0
+    assert orchestrate(list(reversed(tasks)))["batches"]==report["batches"]
+    assert orchestrate(tasks,approvals=False)["batches"]==report["batches"]
     for bad in (True,{"approved":True},"yes"):
         try: orchestrate(tasks,approvals=bad)
         except ValueError: continue

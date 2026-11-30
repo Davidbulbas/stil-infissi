@@ -6,6 +6,7 @@ on:
       - 'qa/task-planner.py'
       - 'qa/compliance-inventory.py'
       - 'qa/orchestrator-dry-run.py'
+      - 'qa/evidence-gate.py'
       - 'qa/project-memory.py'
       - 'qa/specialist-contracts.py'
       - 'qa/delegation-policy.py'
@@ -250,16 +251,16 @@ jobs:
           records=[]
           for name in files:
               if not pathlib.Path(name).is_file():
-                  records.append({"source":name,"status":"missing"})
+                  records.append({"source":name,"project":"stil-infissi","status":"missing"})
                   continue
               raw=pathlib.Path(name).read_bytes()
               data=json.loads(raw)
               scope=data.get("scope") if type(data) is dict else None
               if type(scope) is not str or not scope.strip():
-                  records.append({"source":name,"sha256":hashlib.sha256(raw).hexdigest(),"status":"invalid_contract","error":"missing or invalid scope"})
+                  records.append({"source":name,"project":"stil-infissi","sha256":hashlib.sha256(raw).hexdigest(),"status":"invalid_contract","error":"missing or invalid scope"})
                   continue
-              records.append({"source":name,"sha256":hashlib.sha256(raw).hexdigest(),"status":"observed" if name=="fixture-evidence.json" else "unverified","scope":scope}
-          report={"revision":"${{ github.sha }}","records":records,"approvalRequired":True,"retentionDays":14}
+              records.append({"source":name,"project":"stil-infissi","sha256":hashlib.sha256(raw).hexdigest(),"status":"observed" if name=="fixture-evidence.json" else "unverified","scope":scope})
+          report={"project":"stil-infissi","revision":"${{ github.sha }}","records":records,"approvalRequired":True,"retentionDays":14}
           pathlib.Path("shared-evidence-index.json").write_text(json.dumps(report,indent=2))
           restored=json.loads(pathlib.Path("shared-evidence-index.json").read_text())
           assert restored==report
@@ -268,6 +269,9 @@ jobs:
               if record["status"]!="missing": assert hashlib.sha256(pathlib.Path(record["source"]).read_bytes()).hexdigest()==record["sha256"]
           print(json.dumps(restored))
           PY
+      - name: Validate project-scoped evidence gate
+        if: always()
+        run: python3 qa/evidence-gate.py
       - name: Cleanup local model
         if: always()
         run: docker rm -f fixture-ollama || true
@@ -291,4 +295,6 @@ jobs:
             orchestrator-dry-run.json
             compliance-inventory.json
             shared-evidence-index.json
+            evidence-gate-tests.json
+            evidence-gate.json
           retention-days: 14

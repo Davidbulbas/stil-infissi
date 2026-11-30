@@ -55,6 +55,32 @@ jobs:
           pathlib.Path("workflow-status.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Index available same-revision evidence artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          status=json.loads(pathlib.Path("workflow-status.json").read_text())
+          allowed={"bounded-ai-evidence","collaborative-review","validated-browser-evidence","ecosystem-fixture-evidence","audit-memory-summary"}
+          records=[]
+          errors=[]
+          for run in status["runs"]:
+              if run["status"]!="completed": continue
+              url="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+str(run["id"])+"/artifacts?per_page=100"
+              req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as response: data=json.load(response)
+                  if data["total_count"]>100: errors.append({"runId":run["id"],"reason":"truncated"})
+                  for a in data["artifacts"]:
+                      if a["name"] in allowed and not a["expired"]:
+                          records.append({"runId":run["id"],"workflow":run["name"],"conclusion":run["conclusion"],"artifactId":a["id"],"name":a["name"],"digest":a.get("digest"),"expiresAt":a["expires_at"]})
+              except Exception as e:
+                  errors.append({"runId":run["id"],"reason":type(e).__name__})
+          report={"headRevision":status["headRevision"],"scope":"Artifact metadata only; contents not verified","records":records,"errors":errors,"snapshotComplete":status["complete"] and not errors and not status["truncated"],"approvalRequired":True}
+          pathlib.Path("shared-artifact-index.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
       - name: Evaluate experimental coordination policy
         run: |
           python3 - <<'PY'
@@ -92,4 +118,5 @@ jobs:
             memory-summary.json
             workflow-status.json
             coordination-decision.json
+            shared-artifact-index.json
           retention-days: 14

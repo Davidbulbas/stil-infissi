@@ -8,6 +8,10 @@ on:
       - '**/*.css'
       - '**/*.js'
   workflow_dispatch:
+# Deduplicate superseded PR runs; never cancel manually dispatched audits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
   actions: read

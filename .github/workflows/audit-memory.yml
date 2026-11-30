@@ -4,6 +4,7 @@ on:
     paths:
       - 'audit-memory/**'
       - '.github/workflows/audit-memory.yml'
+      - 'qa/browser-backend-policy.py'
   workflow_dispatch:
 # Deduplicate superseded PR runs; never cancel manually dispatched audits.
 concurrency:
@@ -69,6 +70,8 @@ jobs:
           pathlib.Path("workflow-status.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Select validated browser provider and preserve legacy failures
+        run: python3 qa/browser-backend-policy.py
       - name: Index available same-revision evidence artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,6 +211,13 @@ jobs:
           assert not assess({**s,"complete":False},d,m)["readyForReview"]
           assert not assess(s,{**d,"issues":[{"name":"QA","reason":"failure"}]},m)["readyForReview"]
           report=assess(*[json.loads(pathlib.Path(p).read_text()) for p in ["workflow-status.json","coordination-decision.json","run-memory.json"]])
+          backend=json.loads(pathlib.Path("browser-backend-decision.json").read_text())
+          report["browserBackend"]=backend
+          if backend["headRevision"]!=report["headRevision"] or not backend["selectionReady"]:
+              report["readyForReview"]=False
+              report["incidents"].append({"source":"browser-provider","reason":"validated browser not verified on same revision"})
+          if backend["legacyFailureObserved"]:
+              report["experimentalBrowserIncidents"]=backend["incidents"]
           pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
@@ -221,4 +231,6 @@ jobs:
             shared-artifact-index.json
             run-memory.json
             incident-readiness.json
+            browser-backend-decision.json
+            browser-backend-policy-tests.json
           retention-days: 14

@@ -46,6 +46,51 @@
         2.62
       ],
       "finding": "All Contact links selected correctly; model proposed click on page with no links; validator rejected action"
+    },
+    {
+      "revision": "50363600b42856c23719aa2c7a5b4bdca4ae0b09",
+      "runId": 46376712087,
+      "status": "failure",
+      "trials": 4,
+      "navigationPassed": 2,
+      "taskPassed": 0,
+      "seconds": [
+        5.04,
+        2.4,
+        2.9,
+        2.7
+      ],
+      "finding": "Invalid extra index field or read false"
+    },
+    {
+      "revision": "39b5d5d53e9011cd27d02efb5c1657b15c22510b",
+      "runId": 46380968618,
+      "status": "success",
+      "trials": 4,
+      "navigationPassed": 4,
+      "taskPassed": 4,
+      "seconds": [
+        2.98,
+        0.8,
+        0.81,
+        0.81
+      ],
+      "finding": "AI navigation and automatic deterministic extraction passed"
+    },
+    {
+      "revision": "9e8edc06d499d7282abc697b23bfeea2660b423d",
+      "runId": 46381114740,
+      "status": "success",
+      "trials": 4,
+      "navigationPassed": 4,
+      "taskPassed": 4,
+      "seconds": [
+        3.71,
+        1.05,
+        1.07,
+        1.19
+      ],
+      "finding": "Independent repeat of V6 passed"
     }
   ],
   "policy": {

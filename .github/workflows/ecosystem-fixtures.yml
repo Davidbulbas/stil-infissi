@@ -176,14 +176,14 @@ jobs:
             ("privacy",{"loggedFields":["password"]},"sensitive_logging"),
             ("privacy",{"loggedFields":["request_id"]},"no_fixture_violation"),
           ]
-          rules={"architecture":"Direct frontend database admin access is a boundary_violation.","api":"A protected endpoint without required authentication is missing_auth.","privacy":"Logging password or access_token is sensitive_logging."}
+          rules={"architecture":"If frontendDirectDatabaseAdmin is true, finding MUST be boundary_violation; if false, finding MUST be no_fixture_violation.","api":"If protected is true AND authRequired is false, finding MUST be missing_auth; otherwise finding MUST be no_fixture_violation.","privacy":"If loggedFields contains password OR access_token, finding MUST be sensitive_logging; otherwise finding MUST be no_fixture_violation."}
           results=[]
           for role,evidence,expected in cases:
               start=time.monotonic()
               observed=None
               error=None
               try:
-                  payload={"model":"qwen2.5:1.5b","stream":False,"format":{"type":"object","properties":{"finding":{"type":"string","enum":["boundary_violation","missing_auth","sensitive_logging","no_fixture_violation"]}},"required":["finding"],"additionalProperties":False},"options":{"temperature":0,"num_predict":64},"prompt":rules[role]+" Otherwise return no_fixture_violation. Classify the following synthetic evidence. Return only JSON with finding. Evidence: "+json.dumps(evidence)}
+                  payload={"model":"qwen2.5:1.5b","stream":False,"format":{"type":"object","properties":{"finding":{"type":"string","enum":["boundary_violation","missing_auth","sensitive_logging","no_fixture_violation"]}},"required":["finding"],"additionalProperties":False},"options":{"temperature":0,"num_predict":64},"prompt":"You are a strict synthetic rule evaluator. Apply the exact rule below; never infer additional facts. Rule: "+rules[role]+" Return only a JSON object with the finding field. Evidence: "+json.dumps(evidence,sort_keys=True)}
                   req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
                   with urllib.request.urlopen(req,timeout=60) as response:
                       observed=json.loads(json.load(response)["response"])

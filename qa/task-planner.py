@@ -6,8 +6,9 @@ ROLES={"architecture","api","privacy","qa"}
 def plan(tasks, completed=()):
     if type(tasks) is not list or type(completed) not in (list,tuple,set):
         raise ValueError("invalid inputs")
+    if any(type(x) is not str for x in completed): raise ValueError("invalid completed")
     known=set(completed)
-    if not all(type(x) is str and x.isidentifier() for x in known): raise ValueError("invalid completed")
+    if not all(x.isidentifier() for x in known): raise ValueError("invalid completed")
     ids=set()
     for task in tasks:
         if type(task) is not dict or set(task)!={"id","role","dependsOn"}:
@@ -55,6 +56,9 @@ def tests():
         try: plan(item)
         except ValueError: continue
         raise AssertionError("invalid plan accepted")
+    try: plan([], [["unhashable"]])
+    except ValueError: pass
+    else: raise AssertionError("unhashable completed id accepted")
     try: plan([],["../unsafe"])
     except ValueError: pass
     else: raise AssertionError("invalid completed id accepted")

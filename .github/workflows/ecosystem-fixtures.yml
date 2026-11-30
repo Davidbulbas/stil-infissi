@@ -155,6 +155,8 @@ jobs:
           assert p.labels=={"cancel":"Cancel","submit":"Confirm","help":"Help"}
           pathlib.Path("repair-isolation.json").write_text(json.dumps({"scope":"Deterministic synthetic multi-element isolation, not AI execution","passed":True,"unchanged":["cancel","help"]}))
           PY
+      - name: Validate specialist evidence contracts
+        run: python3 qa/specialist-contracts.py
       - name: Validate delegation policy
         run: python3 qa/delegation-policy.py
       - name: Measure isolated parallel review performance
@@ -197,5 +199,6 @@ jobs:
             repair-isolation.json
             parallel-benchmark.json
             delegation-policy.json
+            specialist-contracts.json
             shared-evidence-index.json
           retention-days: 14

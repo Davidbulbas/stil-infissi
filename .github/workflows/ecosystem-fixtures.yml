@@ -161,6 +161,38 @@ jobs:
           assert p.labels=={"cancel":"Cancel","submit":"Confirm","help":"Help"}
           pathlib.Path("repair-isolation.json").write_text(json.dumps({"scope":"Deterministic synthetic multi-element isolation, not AI execution","passed":True,"unchanged":["cancel","help"]}))
           PY
+      - name: Evaluate local AI specialists
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, time
+          from pathlib import Path
+          cases=[
+            ("architecture",{"frontendDirectDatabaseAdmin":True},"boundary_violation"),
+            ("architecture",{"frontendDirectDatabaseAdmin":False},"no_fixture_violation"),
+            ("api",{"protected":True,"authRequired":False},"missing_auth"),
+            ("api",{"protected":True,"authRequired":True},"no_fixture_violation"),
+            ("privacy",{"loggedFields":["password"]},"sensitive_logging"),
+            ("privacy",{"loggedFields":["request_id"]},"no_fixture_violation"),
+          ]
+          rules={"architecture":"Direct frontend database admin access is a boundary_violation.","api":"A protected endpoint without required authentication is missing_auth.","privacy":"Logging password or access_token is sensitive_logging."}
+          results=[]
+          for role,evidence,expected in cases:
+              start=time.monotonic()
+              observed=None
+              error=None
+              try:
+                  payload={"model":"qwen2.5:1.5b","stream":False,"format":{"type":"object","properties":{"finding":{"type":"string","enum":["boundary_violation","missing_auth","sensitive_logging","no_fixture_violation"]}},"required":["finding"],"additionalProperties":False},"options":{"temperature":0,"num_predict":64},"prompt":rules[role]+" Otherwise return no_fixture_violation. Classify the following synthetic evidence. Return only JSON with finding. Evidence: "+json.dumps(evidence)}
+                  req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req,timeout=60) as response:
+                      observed=json.loads(json.load(response)["response"])
+              except Exception as exc:
+                  error=type(exc).__name__
+              results.append({"role":role,"expected":expected,"observed":observed,"passed":observed=={"finding":expected},"error":error,"seconds":round(time.monotonic()-start,3)})
+          report={"scope":"Synthetic AI classification only; no live data or tool permissions","results":results,"passed":all(r["passed"] for r in results)}
+          Path("specialist-ai.json").write_text(json.dumps(report))
+          print(json.dumps(report))
+          assert report["passed"]
+          PY
       - name: Measure isolated parallel review performance
         run: python3 qa/parallel-review-benchmark.py
       - name: Validate shared evidence handoff
@@ -168,7 +200,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json","project-memory.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json","project-memory.json","specialist-ai.json"]
           records=[]
           for name in files:
               if not pathlib.Path(name).is_file():
@@ -203,5 +235,6 @@ jobs:
             delegation-policy.json
             specialist-contracts.json
             project-memory.json
+            specialist-ai.json
             shared-evidence-index.json
           retention-days: 14

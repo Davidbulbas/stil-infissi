@@ -5,6 +5,7 @@ on:
       - 'audit-memory/**'
       - '.github/workflows/audit-memory.yml'
       - 'qa/browser-backend-policy.py'
+      - 'qa/incident-triage.py'
   workflow_dispatch:
 # Deduplicate superseded PR runs; never cancel manually dispatched audits.
 concurrency:
@@ -72,6 +73,8 @@ jobs:
           PY
       - name: Select validated browser provider and preserve legacy failures
         run: python3 qa/browser-backend-policy.py
+      - name: Classify blocking and experimental CI incidents
+        run: python3 qa/incident-triage.py
       - name: Index available same-revision evidence artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -218,6 +221,11 @@ jobs:
               report["incidents"].append({"source":"browser-provider","reason":"validated browser not verified on same revision"})
           if backend["legacyFailureObserved"]:
               report["experimentalBrowserIncidents"]=backend["incidents"]
+          triage=json.loads(pathlib.Path("ci-incident-triage.json").read_text())
+          report["ciIncidentTriage"]=triage
+          if triage["headRevision"]!=report["headRevision"] or not triage["readyForHumanReview"]:
+              report["readyForReview"]=False
+              report["incidents"].append({"source":"ci-incident-triage","reason":"blocking findings or mismatched revision"})
           pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
@@ -233,4 +241,6 @@ jobs:
             incident-readiness.json
             browser-backend-decision.json
             browser-backend-policy-tests.json
+            ci-incident-triage.json
+            incident-triage-tests.json
           retention-days: 14

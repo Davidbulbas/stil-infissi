@@ -25,6 +25,8 @@ jobs:
         run: |
           npm install --prefix qa --no-audit --no-fund --ignore-scripts playwright@1.51.1 axe-core@4.10.3
           qa/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify legal screening accuracy on synthetic fixtures
+        run: node qa/legal-screen-tests.cjs
       - name: Preliminary legal content screening
         env:
           QA_JURISDICTION: 'Italy / EU'

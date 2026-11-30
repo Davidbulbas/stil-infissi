@@ -1,13 +1,44 @@
-const fs=require('node:fs');
-const html=fs.readFileSync('index.html','utf8');
-const checks=[
-['privacy','Privacy notice',/confiden[tț]|privacy|informativa.{0,30}privacy/i],
-['cookies','Cookie information',/cookie/i],
-['contact','Contact information',/mailto:|tel:|contact|contatti/i],
-['terms','Terms and conditions',/termeni|condi[tț]ii|termini|condizioni/i],
-['identity','Business identity',/IDNO|partita iva|p\.\s*iva|denumirea juridic/i],
-['rights','Data subject rights',/dreptul de acces|dreptul la ștergere|diritto di accesso|diritti dell.interessato/i],
-['refund','Cancellation and refund information',/ramburs|restituir|rimborso|recesso|anulare/i]
+/** Read-only Italian/EU legal content signals; never certifies compliance. */
+const fs = require('node:fs');
+
+const RULES = [
+  ['privacy', 'Privacy notice', /\b(?:privacy\s+policy|informativa\s+(?:sulla\s+)?privacy|politica\s+sulla\s+privacy|informativa\s+sul\s+trattamento\s+dei\s+dati)\b/i],
+  ['cookies', 'Cookie information', /\b(?:cookie\s+policy|informativa\s+(?:sui\s+)?cookie|gestione\s+dei\s+cookie|preferenze\s+cookie)\b/i],
+  ['contact', 'Contact information', null],
+  ['terms', 'Terms and conditions', /\b(?:termini\s+e\s+condizioni|condizioni\s+generali|condizioni\s+di\s+vendita)\b/i],
+  ['identity', 'Business identity', /\b(?:partita\s+iva|p\.?\s*iva|ragione\s+sociale)\b/i],
+  ['rights', 'Data subject rights', /\b(?:diritti\s+dell[’']interessato|diritto\s+(?:di\s+accesso|alla\s+cancellazione)|diritto\s+all[’']oblio)\b/i],
+  ['refund', 'Cancellation and refund information', /\b(?:diritto\s+di\s+recesso|politica\s+di\s+rimborso|politica\s+di\s+restituzione)\b/i]
 ];
-const report=checks.map(([id,description,pattern])=>({id,description,status:pattern.test(html)?'text signal found; manual review required':'not detected; investigate applicability'}));
-const output=JSON.stringify({type:'preliminary legal content screening, not legal advice or compliance certification',jurisdiction:process.env.QA_JURISDICTION,report},null,2); fs.writeFileSync('legal-report.json',output); console.log(output);
+
+function scan(html, jurisdiction = 'Italy / EU') {
+  if (typeof html !== 'string') throw new TypeError('HTML source must be text');
+  const content = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ');
+  const visible = content.replace(/<[^>]*>/g, ' ')
+    .replace(/&(?:nbsp|amp|quot|apos|#39);/gi, ' ')
+    .replace(/\s+/g, ' ');
+  const contactLink = /<a\b[^>]*\bhref\s*=\s*["'](?:mailto|tel):/i.test(content);
+  const report = RULES.map(([id, description, pattern]) => ({
+    id,
+    description,
+    status: (id === 'contact' ? contactLink : pattern.test(visible))
+      ? 'text signal found; manual review required'
+      : 'not detected; investigate applicability'
+  }));
+  return {
+    type: 'preliminary legal content screening, not legal advice or compliance certification',
+    scope: 'Read-only signals in index.html; cannot assess entire site or lawfulness',
+    project: 'stil-infissi', jurisdiction, needsHumanLegalReview: true,
+    legallyCompliant: null, report
+  };
+}
+
+if (require.main === module) {
+  const result = scan(fs.readFileSync('index.html', 'utf8'), process.env.QA_JURISDICTION || 'Italy / EU');
+  fs.writeFileSync('legal-report.json', JSON.stringify(result, null, 2));
+  console.log(JSON.stringify(result, null, 2));
+}
+module.exports = {scan};

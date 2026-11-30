@@ -33,7 +33,7 @@ def tests():
         try: review(bad)
         except ValueError: pass
         else: raise AssertionError("invalid inventory accepted")
-    result={"passed":True,"syntheticCases":5,"projects":[review(clean),review(sample)]}
+    result={"scope":"Synthetic compliance evidence inventory only; no real projects or legal certification","passed":True,"syntheticCases":5,"projects":[review(clean),review(sample)]}
     Path("compliance-inventory.json").write_text(json.dumps(result,indent=2))
     print(json.dumps(result))
 if __name__=="__main__": tests()

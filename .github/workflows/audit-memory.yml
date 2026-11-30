@@ -103,7 +103,7 @@ jobs:
                   if not newurl.startswith("https://"): raise ValueError("Unsafe redirect")
                   return urllib.request.Request(newurl)
           opener=urllib.request.build_opener(Redirect())
-          allowed={"validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json"}
+          allowed={"validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"}
           imported=[]; errors=[]
           for a in index["records"]:
               try:
@@ -159,18 +159,21 @@ jobs:
           def assess(status, decision, memory):
               incidents=[{"source":x["name"],"reason":x["reason"]} for x in decision["issues"]]
               incidents += [{"source":"evidence","reason":x["reason"]} for x in memory["errors"]]
-              if not memory["imported"]: incidents.append({"source":"evidence","reason":"no imported reports"})
+              required_files={"validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"}
+              present={x.get("file") for x in memory["imported"]}
+              for missing in sorted(required_files-present): incidents.append({"source":"evidence","reason":"missing "+missing})
               if not status["complete"]: incidents.append({"source":"collector","reason":"incomplete"})
               same=status["headRevision"]==decision["headRevision"]==memory["headRevision"]
               if not same: incidents.append({"source":"revision","reason":"mismatch"})
               return {"headRevision":status["headRevision"],"incidents":incidents,"readyForReview":same and not incidents and decision["eligibleForHumanReview"],"deploymentAuthorized":False,"humanApprovalRequired":True}
           s={"headRevision":"fixture","complete":True}
           d={"headRevision":"fixture","issues":[],"eligibleForHumanReview":True}
-          m={"headRevision":"fixture","errors":[],"imported":[{}]}
+          m={"headRevision":"fixture","errors":[],"imported":[{"file":n} for n in ["validated-browser-evidence.json","constrained-repair.json","fixture-evidence.json","repair-review.json","agent-findings.json","repair-isolation.json"]]}
           assert assess(s,d,m)["readyForReview"]
           assert not assess(s,d,m)["deploymentAuthorized"]
           assert not assess(s,d,{**m,"headRevision":"other"})["readyForReview"]
           assert not assess(s,d,{**m,"imported":[]})["readyForReview"]
+          assert not assess(s,d,{**m,"imported":m["imported"][:-1]})["readyForReview"]
           assert not assess({**s,"complete":False},d,m)["readyForReview"]
           assert not assess(s,{**d,"issues":[{"name":"QA","reason":"failure"}]},m)["readyForReview"]
           report=assess(*[json.loads(pathlib.Path(p).read_text()) for p in ["workflow-status.json","coordination-decision.json","run-memory.json"]])

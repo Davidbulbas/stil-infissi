@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   validate:
     runs-on: ubuntu-24.04
@@ -38,8 +39,26 @@ jobs:
           pathlib.Path("memory-summary.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Collect workflow status for current PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          sha=os.environ["HEAD_SHA"]
+          url="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs?head_sha="+sha+"&per_page=100"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
+          with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
+          runs=[{"id":r["id"],"name":r["name"],"status":r["status"],"conclusion":r["conclusion"]} for r in data["workflow_runs"] if r["head_sha"]==sha]
+          report={"headRevision":sha,"complete":bool(runs) and all(r["status"]=="completed" for r in runs),"runs":runs,"totalCount":data["total_count"],"truncated":data["total_count"]>100,"approvalRequired":True}
+          pathlib.Path("workflow-status.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: audit-memory-summary
-          path: memory-summary.json
+          path: |
+            memory-summary.json
+            workflow-status.json
           retention-days: 14

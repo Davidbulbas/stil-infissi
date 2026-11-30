@@ -128,6 +128,33 @@ jobs:
           print(json.dumps(report))
           assert all(r["passed"] for r in results)
           PY
+      - name: Test multi-element repair isolation
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, html
+          from html.parser import HTMLParser
+          class Labels(HTMLParser):
+              def __init__(self): super().__init__(); self.active=None; self.labels={}
+              def handle_starttag(self,tag,attrs):
+                  if tag=="button":
+                      self.active=dict(attrs).get("id")
+                      self.labels[self.active]=""
+              def handle_data(self,data):
+                  if self.active is not None: self.labels[self.active]+=data
+              def handle_endtag(self,tag):
+                  if tag=="button": self.active=None
+          source='<button id="cancel">Cancel</button><button id="submit"></button><button id="help">Help</button>'
+          def repair(action):
+              if action!={"target":"submit","label":"Confirm"}: raise ValueError("Rejected")
+              return source.replace('<button id="submit"></button>','<button id="submit">'+html.escape(action["label"])+'</button>',1)
+          for bad in [{"target":"cancel","label":"Confirm"},{"target":"submit","label":"<script>"},{"target":"submit","label":"Confirm","extra":True}]:
+              try: repair(bad)
+              except ValueError: continue
+              raise AssertionError("Invalid action accepted")
+          p=Labels(); p.feed(repair({"target":"submit","label":"Confirm"}))
+          assert p.labels=={"cancel":"Cancel","submit":"Confirm","help":"Help"}
+          pathlib.Path("repair-isolation.json").write_text(json.dumps({"scope":"Deterministic synthetic multi-element isolation, not AI execution","passed":True,"unchanged":["cancel","help"]}))
+          PY
       - name: Validate shared evidence handoff
         if: always()
         run: |
@@ -163,5 +190,6 @@ jobs:
             database-review.json
             repair-review.json
             constrained-repair.json
+            repair-isolation.json
             shared-evidence-index.json
           retention-days: 14

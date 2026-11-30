@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ecosystem-fixtures.yml'
+      - 'qa/task-planner.py'
+      - 'qa/orchestrator-dry-run.py'
+      - 'qa/project-memory.py'
+      - 'qa/specialist-contracts.py'
+      - 'qa/delegation-policy.py'
+      - 'qa/parallel-review-benchmark.py'
   workflow_dispatch:
 # Cancel superseded PR fixture runs; preserve manually triggered runs.
 concurrency:

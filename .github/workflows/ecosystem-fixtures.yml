@@ -50,6 +50,7 @@ jobs:
           docker run -d --name fixture-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
           docker exec fixture-ollama ollama pull llama3.2:1b
+          docker exec fixture-ollama ollama pull qwen2.5:1.5b
           python3 - <<'PY'
           import json,urllib.request,pathlib
           evidence=json.loads(pathlib.Path("fixture-evidence.json").read_text())
@@ -109,7 +110,7 @@ jobs:
           for expected in ["Contact","Continue","Confirm"]:
               html="<button></button>"
               assert not valid(html,expected)
-              payload={"model":"llama3.2:1b","stream":False,"format":"json","prompt":"Copy the required label exactly into the JSON field named label. Required label: "+expected+". JSON object only.","options":{"temperature":0,"num_predict":60}}
+              payload={"model":"qwen2.5:1.5b","stream":False,"format":{"type":"object","properties":{"label":{"type":"string"}},"required":["label"],"additionalProperties":False},"prompt":"Return the required button label exactly as the value of label. Required label: "+expected,"options":{"temperature":0,"num_predict":60}}
               req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
               raw=None
               reason=None
@@ -122,7 +123,7 @@ jobs:
                   passed=False
                   reason=str(e)[:200]
               results.append({"expected":expected,"passed":passed,"raw":raw,"rejection":reason})
-          report={"scope":"Synthetic constrained label selection; no arbitrary code execution or production access","results":results,"approvalRequired":True}
+          report={"scope":"Synthetic constrained label selection; no arbitrary code execution or production access","model":"qwen2.5:1.5b","results":results,"approvalRequired":True}
           pathlib.Path("constrained-repair.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           assert all(r["passed"] for r in results)

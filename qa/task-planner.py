@@ -7,7 +7,7 @@ def plan(tasks, completed=()):
     if type(tasks) is not list or type(completed) not in (list,tuple,set):
         raise ValueError("invalid inputs")
     known=set(completed)
-    if not all(type(x) is str for x in known): raise ValueError("invalid completed")
+    if not all(type(x) is str and x.isidentifier() for x in known): raise ValueError("invalid completed")
     ids=set()
     for task in tasks:
         if type(task) is not dict or set(task)!={"id","role","dependsOn"}:
@@ -15,7 +15,7 @@ def plan(tasks, completed=()):
         tid=task["id"]
         if type(tid) is not str or not tid.isidentifier() or tid in ids or tid in known:
             raise ValueError("duplicate or invalid id")
-        if task["role"] not in ROLES or type(task["dependsOn"]) is not list:
+        if type(task["role"]) is not str or task["role"] not in ROLES or type(task["dependsOn"]) is not list:
             raise ValueError("invalid role/dependencies")
         if any(type(d) is not str for d in task["dependsOn"]) or len(set(task["dependsOn"]))!=len(task["dependsOn"]) or tid in task["dependsOn"]:
             raise ValueError("invalid dependencies")
@@ -48,11 +48,16 @@ def tests():
       [{"id":"x","role":"deployment","dependsOn":[]}],
       [{"id":"x","role":"qa","dependsOn":["x"]}],
       [{"id":"../escape","role":"qa","dependsOn":[]}],
+      [{"id":"x","role":["qa"],"dependsOn":[]}],
+      [{"id":"x","role":"qa","dependsOn":[["invalid"]]}],
     ]
     for item in invalid:
         try: plan(item)
         except ValueError: continue
         raise AssertionError("invalid plan accepted")
+    try: plan([],["../unsafe"])
+    except ValueError: pass
+    else: raise AssertionError("invalid completed id accepted")
     assert plan([{"id":"qa_retest","role":"qa","dependsOn":["architecture_review"]}],["architecture_review"])==[[{"id":"qa_retest","role":"qa"}]]
     report={"scope":"Synthetic deterministic dependency scheduling; no agent execution or deployment","passed":True,"batches":batches,"negativeCases":len(invalid),"deploymentAuthorized":False}
     Path("task-planner.json").write_text(json.dumps(report))

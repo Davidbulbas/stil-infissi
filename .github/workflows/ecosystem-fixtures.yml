@@ -16,6 +16,8 @@ jobs:
         run: python3 qa/project-memory.py
       - name: Validate specialist evidence contracts
         run: python3 qa/specialist-contracts.py
+      - name: Validate dependency-aware task planning
+        run: python3 qa/task-planner.py
       - name: Validate delegation policy
         run: python3 qa/delegation-policy.py
       - name: Synthetic database and remediation evidence tests
@@ -200,7 +202,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json","project-memory.json","specialist-ai.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json","project-memory.json","specialist-ai.json","task-planner.json"]
           records=[]
           for name in files:
               if not pathlib.Path(name).is_file():
@@ -236,5 +238,6 @@ jobs:
             specialist-contracts.json
             project-memory.json
             specialist-ai.json
+            task-planner.json
             shared-evidence-index.json
           retention-days: 14

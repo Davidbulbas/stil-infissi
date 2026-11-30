@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Validate specialist evidence contracts
+        run: python3 qa/specialist-contracts.py
+      - name: Validate delegation policy
+        run: python3 qa/delegation-policy.py
       - name: Synthetic database and remediation evidence tests
         run: |
           python3 - <<'PY'
@@ -155,10 +159,6 @@ jobs:
           assert p.labels=={"cancel":"Cancel","submit":"Confirm","help":"Help"}
           pathlib.Path("repair-isolation.json").write_text(json.dumps({"scope":"Deterministic synthetic multi-element isolation, not AI execution","passed":True,"unchanged":["cancel","help"]}))
           PY
-      - name: Validate specialist evidence contracts
-        run: python3 qa/specialist-contracts.py
-      - name: Validate delegation policy
-        run: python3 qa/delegation-policy.py
       - name: Measure isolated parallel review performance
         run: python3 qa/parallel-review-benchmark.py
       - name: Validate shared evidence handoff
@@ -166,7 +166,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,pathlib,hashlib
-          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json"]
+          files=["fixture-evidence.json","database-review.json","repair-review.json","constrained-repair.json","repair-isolation.json","parallel-benchmark.json","delegation-policy.json","specialist-contracts.json"]
           records=[]
           for name in files:
               if not pathlib.Path(name).is_file():

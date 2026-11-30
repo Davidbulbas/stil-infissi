@@ -20,7 +20,7 @@ jobs:
         run: |
           docker run -d --name browser-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && break; sleep 2; done
-          docker exec browser-ollama ollama pull qwen2.5:1.5b
+          docker exec browser-ollama ollama pull qwen2.5:3b
       - name: Run synthetic browser task
         env:
           ANONYMIZED_TELEMETRY: "false"
@@ -34,7 +34,7 @@ jobs:
           sleep 2
           timeout 480 /tmp/agent/bin/python - <<'PY'
           import asyncio, time, os
-          from browser_use import Agent, Browser, BrowserConfig
+          from browser_use import Agent, Browser, BrowserConfig, Controller
           from browser_use.browser.context import BrowserContextConfig
           from langchain_ollama import ChatOllama
           async def main():
@@ -42,9 +42,11 @@ jobs:
               context=await browser.new_context(config=BrowserContextConfig(allowed_domains=["127.0.0.1"]))
               try:
                   await context.navigate_to("http://127.0.0.1:8769/")
+                  controller=Controller(exclude_actions=['input_text','upload_file','open_tab','go_to_url','search_google','send_keys','close_tab','switch_tab'])
                   started=time.monotonic()
-                  agent=Agent(task="Click Contact once. Read the visible verification code on that page. Return only the code using the done action. Do not enter any text or click anything else.",llm=ChatOllama(model="qwen2.5:1.5b",base_url="http://127.0.0.1:11434",temperature=0,num_ctx=4096),browser_context=context,use_vision=False)
-                  history=await agent.run(max_steps=5)
+                  agent=Agent(task="Click Contact once. Read the visible verification code on that page. Return only the code using the done action. Do not enter any text or click anything else.",llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",temperature=0,num_ctx=8192,format='json'),browser_context=context,controller=controller,use_vision=False,max_actions_per_step=1)
+                  history=await agent.run(max_steps=6)
+                  assert history.is_done(), 'Agent did not finish with done action'
                   print(f"Browser task duration: {time.monotonic()-started:.2f}s")
                   assert (history.final_result() or "").strip() == os.environ["CODE"], "Agent did not return exact code"
               finally:

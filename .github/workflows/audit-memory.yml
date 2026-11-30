@@ -152,6 +152,31 @@ jobs:
           pathlib.Path("coordination-decision.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Generate incident and approval readiness report
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          def assess(status, decision, memory):
+              incidents=[{"source":x["name"],"reason":x["reason"]} for x in decision["issues"]]
+              incidents += [{"source":"evidence","reason":x["reason"]} for x in memory["errors"]]
+              if not memory["imported"]: incidents.append({"source":"evidence","reason":"no imported reports"})
+              if not status["complete"]: incidents.append({"source":"collector","reason":"incomplete"})
+              same=status["headRevision"]==decision["headRevision"]==memory["headRevision"]
+              if not same: incidents.append({"source":"revision","reason":"mismatch"})
+              return {"headRevision":status["headRevision"],"incidents":incidents,"readyForReview":same and not incidents and decision["eligibleForHumanReview"],"deploymentAuthorized":False,"humanApprovalRequired":True}
+          s={"headRevision":"fixture","complete":True}
+          d={"headRevision":"fixture","issues":[],"eligibleForHumanReview":True}
+          m={"headRevision":"fixture","errors":[],"imported":[{}]}
+          assert assess(s,d,m)["readyForReview"]
+          assert not assess(s,d,m)["deploymentAuthorized"]
+          assert not assess(s,d,{**m,"headRevision":"other"})["readyForReview"]
+          assert not assess(s,d,{**m,"imported":[]})["readyForReview"]
+          assert not assess({**s,"complete":False},d,m)["readyForReview"]
+          assert not assess(s,{**d,"issues":[{"name":"QA","reason":"failure"}]},m)["readyForReview"]
+          report=assess(*[json.loads(pathlib.Path(p).read_text()) for p in ["workflow-status.json","coordination-decision.json","run-memory.json"]])
+          pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: audit-memory-summary
@@ -161,4 +186,5 @@ jobs:
             coordination-decision.json
             shared-artifact-index.json
             run-memory.json
+            incident-readiness.json
           retention-days: 14

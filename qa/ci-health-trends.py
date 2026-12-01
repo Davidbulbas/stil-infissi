@@ -89,7 +89,7 @@ def tests():
         for i, (rev, conclusion) in enumerate(((sha, "failure" if name == NAMES[0] else "success"),
                                                 (sha2, "failure" if name == NAMES[0] else "success"),
                                                 (sha3, "success"))):
-            entries.append({"id": 1000 + i * 10 + NAMES.index(name), "name": name,
+            entries.append({"id": 1000 + (2 - i) * 10 + NAMES.index(name), "name": name,
                             "head_sha": rev, "head_branch": branch, "event": "pull_request",
                             "status": "completed", "conclusion": conclusion})
     report = analyze(entries, branch, sha)

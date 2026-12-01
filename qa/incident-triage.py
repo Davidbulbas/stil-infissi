@@ -81,7 +81,7 @@ def triage(snapshot, provider):
     if legacy is not None:
         if type(legacy_meta) is not dict or legacy_meta.get("runId") != legacy["id"] or legacy_meta.get("status") != legacy["status"] or legacy_meta.get("conclusion") != legacy["conclusion"]:
             blocking.append({"workflow": "provider-policy", "reason": "legacy_status_mismatch"})
-        elif legacy["status"] == "completed" and legacy["conclusion"] != "success":
+        elif legacy["status"] == "completed" and legacy["conclusion"] in {"failure", "timed_out", "startup_failure", "action_required"}:
             experimental.append({"workflow": LEGACY, "reason": legacy["conclusion"] or "unknown", "runId": legacy["id"]})
     elif legacy_meta is not None:
         blocking.append({"workflow": "provider-policy", "reason": "legacy_run_missing"})
@@ -95,6 +95,7 @@ def triage(snapshot, provider):
             for name in REQUIRED
         ),
         "blockingIncidents": blocking, "experimentalObservations": experimental,
+        "legacyExperimentSkipped": bool(legacy is not None and legacy["status"] == "completed" and legacy["conclusion"] == "skipped"),
         "readyForHumanReview": ready, "selectedBrowser": "validated-browser" if selected else None,
         "needsHumanReview": True, "productionReleaseAuthorized": False,
         "agentExecutionPerformed": False
@@ -116,6 +117,19 @@ def tests():
     assert baseline["readyForHumanReview"] and baseline["requiredChecksPassed"]
     assert baseline["experimentalObservations"] == [{"workflow": LEGACY, "reason": "failure", "runId": 20}]
     assert baseline["productionReleaseAuthorized"] is False and not baseline["blockingIncidents"]
+    skipped_snapshot = deepcopy(snapshot)
+    skipped_snapshot["runs"][-1]["conclusion"] = "skipped"
+    skipped_policy = deepcopy(provider)
+    skipped_policy["legacyBrowserUse"]["conclusion"] = "skipped"
+    skipped_result = triage(skipped_snapshot, skipped_policy)
+    assert skipped_result["readyForHumanReview"] and skipped_result["legacyExperimentSkipped"] is True
+    assert skipped_result["experimentalObservations"] == []
+    cancelled_snapshot = deepcopy(snapshot)
+    cancelled_snapshot["runs"][-1]["conclusion"] = "cancelled"
+    cancelled_policy = deepcopy(provider)
+    cancelled_policy["legacyBrowserUse"]["conclusion"] = "cancelled"
+    cancelled_result = triage(cancelled_snapshot, cancelled_policy)
+    assert cancelled_result["readyForHumanReview"] and cancelled_result["experimentalObservations"] == []
     mutants = []
     x = deepcopy(snapshot); x["runs"][0]["conclusion"] = "failure"; mutants.append((x, provider))
     x = deepcopy(snapshot); x["runs"][0].update(status="in_progress", conclusion=None); mutants.append((x, provider))

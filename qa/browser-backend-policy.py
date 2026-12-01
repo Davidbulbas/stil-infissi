@@ -30,7 +30,7 @@ def decide(snapshot):
             latest[row["name"]] = row
     valid, legacy = latest.get(VALIDATED), latest.get(LEGACY)
     ready = snapshot["complete"] and not snapshot["truncated"] and valid is not None and valid["status"] == "completed" and valid["conclusion"] == "success"
-    legacy_failed = legacy is not None and legacy["status"] == "completed" and legacy["conclusion"] != "success"
+    legacy_failed = legacy is not None and legacy["status"] == "completed" and legacy["conclusion"] in {"failure", "timed_out", "startup_failure", "action_required"}
     return {
         "scope": "Read-only CI provider policy; no browser, agent or production execution",
         "headRevision": snapshot["headRevision"],
@@ -39,6 +39,7 @@ def decide(snapshot):
         "validatedBrowser": {k: valid[v] for k,v in (("runId","id"),("status","status"),("conclusion","conclusion"))} if valid else None,
         "legacyBrowserUse": {k: legacy[v] for k,v in (("runId","id"),("status","status"),("conclusion","conclusion"))} if legacy else None,
         "legacyFailureObserved": bool(legacy_failed),
+        "legacyExperimentSkipped": bool(legacy is not None and legacy["status"] == "completed" and legacy["conclusion"] == "skipped"),
         "incidents": [{"component":LEGACY,"reason":legacy["conclusion"]}] if legacy_failed else [],
         "humanApprovalRequired": True, "productionReleaseAuthorized": False,
         "agentExecutionPerformed": False
@@ -51,6 +52,15 @@ def tests():
     good = decide(base)
     assert good["selectionReady"] and good["selectedProvider"] == "validated-browser"
     assert good["legacyFailureObserved"] and good["incidents"]
+    skipped = deepcopy(base)
+    skipped["runs"][1]["conclusion"] = "skipped"
+    skip_report = decide(skipped)
+    assert skip_report["selectionReady"] and skip_report["legacyExperimentSkipped"] is True
+    assert skip_report["legacyFailureObserved"] is False and skip_report["incidents"] == []
+    cancelled = deepcopy(base)
+    cancelled["runs"][1]["conclusion"] = "cancelled"
+    cancel_report = decide(cancelled)
+    assert cancel_report["selectionReady"] and cancel_report["legacyFailureObserved"] is False
     assert good["productionReleaseAuthorized"] is False
     negative = []
     m = deepcopy(base); m["runs"][0]["conclusion"]="failure";negative.append(m)

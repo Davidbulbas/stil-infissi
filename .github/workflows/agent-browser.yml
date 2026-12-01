@@ -1,6 +1,7 @@
 name: Experimental Browser Use
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - '.github/workflows/agent-browser.yml'
   workflow_dispatch:
@@ -12,6 +13,9 @@ permissions:
   contents: read
 jobs:
   pilot:
+    # Opt in on the PR label to avoid repeatedly downloading/running an unstable
+    # local model. The skipped CI run must never count as a successful experiment.
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-legacy-browser') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:

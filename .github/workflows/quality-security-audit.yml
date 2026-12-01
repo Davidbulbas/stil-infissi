@@ -98,9 +98,42 @@ jobs:
               raise SystemExit(1)
           print('Basic static HTML checks passed; full browser and legal audits are separate.')
           PY
+  zap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download scanner
+        run: docker pull ghcr.io/zaproxy/zaproxy:stable
+      - name: Passive scan with no external network
+        run: |
+          docker run --rm --network none --user zap -v "$PWD:/site:ro" --entrypoint bash ghcr.io/zaproxy/zaproxy:stable -c '
+            set -eu
+            python3 -m http.server 8765 --directory /site --bind 127.0.0.1 >/tmp/site.log 2>&1 &
+            sleep 2
+            cd /tmp
+            zap-baseline.py -t http://127.0.0.1:8765/ -m 1 -T 3 -I
+          '
+      - name: Record sanitized ZAP status
+        if: always()
+        env:
+          SCAN_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open("zap-status.json","w") as f:
+              json.dump({"scanner":"OWASP ZAP","status":os.environ["SCAN_STATUS"],"scope":"Isolated passive baseline; warnings do not fail the scan"},f)
+          PY
+      - name: Retain sanitized ZAP status
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: zap-status
+          path: zap-status.json
+          retention-days: 3
   security-summary:
-    name: Consolidate static scan outcomes
-    needs: [secrets, static-security]
+    name: Consolidate scan outcomes
+    needs: [secrets, static-security, zap]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -108,11 +141,12 @@ jobs:
       - name: Summarize scan job results
         env:
           GITLEAKS_RESULT: ${{ needs.secrets.result }}
+          ZAP_RESULT: ${{ needs.zap.result }}
           SEMGREP_RESULT: ${{ needs.static-security.result }}
         run: |
           python3 - <<'PY'
           import json, os
-          report={"scope":"Static scan job outcomes only; not a vulnerability inventory","scanners":{"Gitleaks":os.environ["GITLEAKS_RESULT"],"Semgrep":os.environ["SEMGREP_RESULT"]},"zap":"Separate workflow; not included"}
+          report={"scope":"Scan execution outcomes only; not a vulnerability inventory","scanners":{"Gitleaks":os.environ["GITLEAKS_RESULT"],"Semgrep":os.environ["SEMGREP_RESULT"]},"zap":os.environ["ZAP_RESULT"],"zap_scope":"Isolated passive baseline; warnings do not fail the scan"}
           with open("security-summary.json","w") as f:
               json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
@@ -140,7 +174,7 @@ jobs:
           evidence=json.load(open("security-summary.json"))
           llm=LLM(model="ollama/qwen2.5:0.5b",base_url="http://127.0.0.1:11434",temperature=0,max_tokens=220)
           a=Agent(role="Security audit reviewer",goal="Explain scan execution outcomes and coverage limits",backstory="Read-only. Never infer vulnerabilities or safety from job status alone.",llm=llm,allow_delegation=False,max_iter=2,verbose=False)
-          t=Task(description="Summarize these job outcomes in three sentences, state that ZAP is not included, and recommend manual verification of findings: "+json.dumps(evidence),expected_output="Observed status, limitation, next verification.",agent=a)
+          t=Task(description="Summarize these job outcomes in three sentences, state that ZAP is an isolated passive baseline and warnings do not fail the scan, and recommend manual verification of findings: "+json.dumps(evidence),expected_output="Observed status, limitation, next verification.",agent=a)
           result=Crew(agents=[a],tasks=[t],process=Process.sequential,memory=False,verbose=False).kickoff()
           assert result.raw.strip()
           print(result.raw)

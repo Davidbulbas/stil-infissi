@@ -6,6 +6,7 @@ on:
       - '.github/workflows/audit-memory.yml'
       - 'qa/browser-backend-policy.py'
       - 'qa/incident-triage.py'
+      - 'qa/ci-health-trends.py'
   workflow_dispatch:
 # Deduplicate superseded PR runs; never cancel manually dispatched audits.
 concurrency:
@@ -75,6 +76,12 @@ jobs:
         run: python3 qa/browser-backend-policy.py
       - name: Classify blocking and experimental CI incidents
         run: python3 qa/incident-triage.py
+      - name: Detect repeated CI failures across recent PR revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: python3 qa/ci-health-trends.py
       - name: Index available same-revision evidence artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,6 +233,11 @@ jobs:
           if triage["headRevision"]!=report["headRevision"] or not triage["readyForHumanReview"]:
               report["readyForReview"]=False
               report["incidents"].append({"source":"ci-incident-triage","reason":"blocking findings or mismatched revision"})
+          trends=json.loads(pathlib.Path("ci-health-trends.json").read_text())
+          report["ciHealthTrends"]={"repeatedFailureSignals":trends["repeatedFailureSignals"],"currentRevisionObservedForAll":trends["currentRevisionObservedForAll"],"repositoryRunHistoryTruncated":trends["repositoryRunHistoryTruncated"]}
+          if trends["headRevision"]!=report["headRevision"] or not trends["currentRevisionObservedForAll"]:
+              report["readyForReview"]=False
+              report["incidents"].append({"source":"ci-health-trends","reason":"same-revision history not verified"})
           pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
@@ -243,4 +255,6 @@ jobs:
             browser-backend-policy-tests.json
             ci-incident-triage.json
             incident-triage-tests.json
+            ci-health-trends.json
+            ci-health-trends-tests.json
           retention-days: 14

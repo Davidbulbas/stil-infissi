@@ -13,9 +13,7 @@ permissions:
   contents: read
 jobs:
   pilot:
-    # Opt in on the PR label to avoid repeatedly downloading/running an unstable
-    # local model. The skipped CI run must never count as a successful experiment.
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-legacy-browser') }}
+    # Enabled for the requested nine-workflow regression. Fail closed on invalid AI actions.
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -24,6 +22,24 @@ jobs:
           python3 -m venv /tmp/agent
           /tmp/agent/bin/pip install 'browser-use==0.1.40' 'langchain-ollama==0.2.2'
           /tmp/agent/bin/playwright install --with-deps chromium
+      - name: Verify local Browser Use action restrictions
+        run: |
+          /tmp/agent/bin/python - <<'PY'
+          from browser_use import Controller
+          from browser_use.agent.message_manager.utils import extract_json_from_model_output
+          from browser_use.controller.views import ClickElementAction, DoneAction
+          blocked = ['search_google','go_to_url','go_back','wait','input_text',
+                     'switch_tab','open_tab','extract_content','scroll_down',
+                     'scroll_up','send_keys','scroll_to_text','get_dropdown_options',
+                     'select_dropdown_option']
+          controller = Controller(exclude_actions=blocked)
+          assert set(controller.registry.registry.actions) == {'done','click_element'}
+          sample = '{"current_state":{"evaluation_previous_goal":"Unknown","memory":"","next_goal":"Click Contact"},"action":[{"click_element":{"index":0}}]}'
+          assert extract_json_from_model_output(sample)['action'][0]['click_element']['index'] == 0
+          assert ClickElementAction(index=0).index == 0
+          assert DoneAction(text='DEMOABCD1234', success=True).success is True
+          print('Constrained Browser Use action schema: PASS (localhost only)')
+          PY
       - name: Prepare local model
         run: |
           docker run -d --name browser-ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
@@ -50,9 +66,33 @@ jobs:
               context=await browser.new_context(config=BrowserContextConfig(allowed_domains=["127.0.0.1"]))
               try:
                   await context.navigate_to("http://127.0.0.1:8769/")
-                  controller=Controller(exclude_actions=['input_text','upload_file','open_tab','go_to_url','search_google','send_keys','close_tab','switch_tab'])
+                  allowed_only = {'done', 'click_element'}
+              controller = Controller(exclude_actions=[
+                  'search_google','go_to_url','go_back','wait','input_text',
+                  'switch_tab','open_tab','extract_content','scroll_down',
+                  'scroll_up','send_keys','scroll_to_text','get_dropdown_options',
+                  'select_dropdown_option'
+              ])
+              assert set(controller.registry.registry.actions) == allowed_only
                   started=time.monotonic()
-                  agent=Agent(task="Click Contact once. Read the visible verification code on that page. Return only the code using the done action. Do not enter any text or click anything else.",llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",temperature=0,num_ctx=8192,format='json'),browser_context=context,controller=controller,use_vision=False,max_actions_per_step=1)
+                  examples = (
+                  'Output exactly ONE valid JSON object: '
+                  '{"current_state":{"evaluation_previous_goal":"Unknown","memory":"","next_goal":"Click Contact"},'
+                  '"action":[{"click_element":{"index":0}}]}. '
+                  'The index above is only an example: select the actual Contact link index in the DOM. '
+                  'After reaching the Contact page, return exactly: '
+                  '{"current_state":{"evaluation_previous_goal":"Success","memory":"","next_goal":"Finish"},'
+                  '"action":[{"done":{"text":"DEMOXXXXXXXX","success":true}}]}. '
+                  'DEMOXXXXXXXX is a placeholder: copy the actual visible code, never invent it. '
+                  'Never include markdown fences or any actions besides click_element and done.'
+              )
+              agent=Agent(
+                  task="Click Contact once, then read the visible verification code and finish with its exact value. No other actions.",
+                  llm=ChatOllama(model="qwen2.5:3b",base_url="http://127.0.0.1:11434",
+                                 temperature=0,num_ctx=8192,num_predict=260,format='json'),
+                  browser_context=context,controller=controller,use_vision=False,
+                  max_actions_per_step=1,tool_calling_method='raw',message_context=examples
+              )
                   history=await agent.run(max_steps=6)
                   assert history.is_done(), 'Agent did not finish with done action'
                   print(f"Browser task duration: {time.monotonic()-started:.2f}s")

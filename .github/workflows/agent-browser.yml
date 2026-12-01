@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/agent-browser.yml'
       - 'qa/legacy-browser-task.py'
+      - 'qa/browser_output_normalizer.py'
   workflow_dispatch:
 # Cancel superseded PR experiments only; preserve manual dispatch runs.
 concurrency:
@@ -21,8 +22,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Check pilot Python syntax before installing models
-        run: python3 -m py_compile qa/legacy-browser-task.py
+      - name: Verify strict model-output wrapper before installing models
+        run: |
+          python3 -m py_compile qa/legacy-browser-task.py qa/browser_output_normalizer.py
+          python3 qa/browser_output_normalizer.py
       - name: Install browser agent
         run: |
           python3 -m venv /tmp/agent

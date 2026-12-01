@@ -8,6 +8,21 @@ from browser_use import Agent, Browser, BrowserConfig, Controller
 from browser_use.browser.context import BrowserContextConfig
 from langchain_ollama import ChatOllama
 
+import browser_use.agent.service as agent_service
+from browser_use.agent.message_manager.utils import (
+    extract_json_from_model_output as original_extract_json
+)
+from browser_output_normalizer import normalize_output
+
+
+def extract_validated_browser_action(content):
+    # Ollama may wrap its JSON response as {"name":"AgentOutput","arguments":{...}}.
+    # Only unwrap that exact schema; reject unknown actions and invalid structures.
+    return normalize_output(original_extract_json(content))
+
+
+agent_service.extract_json_from_model_output = extract_validated_browser_action
+
 BLOCKED_ACTIONS = [
     "search_google", "go_to_url", "go_back", "wait", "input_text",
     "switch_tab", "open_tab", "extract_content", "scroll_down",

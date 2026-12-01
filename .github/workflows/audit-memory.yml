@@ -8,6 +8,7 @@ on:
       - 'qa/incident-triage.py'
       - 'qa/ci-health-trends.py'
       - 'qa/remediation-advisor.py'
+      - 'qa/ci-review-summary.py'
   workflow_dispatch:
 # Deduplicate superseded PR runs; never cancel manually dispatched audits.
 concurrency:
@@ -249,6 +250,8 @@ jobs:
           pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
+      - name: Publish safe CI status summary on the GitHub run page
+        run: python3 qa/ci-review-summary.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: audit-memory-summary
@@ -267,4 +270,7 @@ jobs:
             ci-health-trends-tests.json
             remediation-advisor.json
             remediation-advisor-tests.json
+            ci-review-summary.md
+            ci-review-summary.json
+            ci-review-summary-tests.json
           retention-days: 14

@@ -7,6 +7,7 @@ on:
       - 'qa/browser-backend-policy.py'
       - 'qa/incident-triage.py'
       - 'qa/ci-health-trends.py'
+      - 'qa/remediation-advisor.py'
   workflow_dispatch:
 # Deduplicate superseded PR runs; never cancel manually dispatched audits.
 concurrency:
@@ -82,6 +83,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: python3 qa/ci-health-trends.py
+      - name: Prepare deterministic remediation advice without code changes
+        run: python3 qa/remediation-advisor.py
       - name: Index available same-revision evidence artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -238,6 +241,11 @@ jobs:
           if trends["headRevision"]!=report["headRevision"] or not trends["currentRevisionObservedForAll"]:
               report["readyForReview"]=False
               report["incidents"].append({"source":"ci-health-trends","reason":"same-revision history not verified"})
+          suggestions=json.loads(pathlib.Path("remediation-advisor.json").read_text())
+          report["remediationSuggestions"]=suggestions
+          if suggestions["headRevision"]!=report["headRevision"] or suggestions["productionReleaseAuthorized"] is not False or not suggestions["readyForHumanReview"]:
+              report["readyForReview"]=False
+              report["incidents"].append({"source":"remediation-advisor","reason":"unverified or blocking remediation evidence"})
           pathlib.Path("incident-readiness.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
           PY
@@ -257,4 +265,6 @@ jobs:
             incident-triage-tests.json
             ci-health-trends.json
             ci-health-trends-tests.json
+            remediation-advisor.json
+            remediation-advisor-tests.json
           retention-days: 14

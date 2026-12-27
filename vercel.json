@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "outputDirectory": "empty",
+  "functions": { "api/index.js": { "includeFiles": "{*.html,images/**,studio/ui/**}" } },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

@@ -1,3 +1,4 @@
+import { t, language, languagePicker, setLanguage } from './i18n.js'
 const $ = (s) => document.querySelector(s),
   root = $('#root'),
   dialog = $('#dialog')
@@ -8,22 +9,24 @@ const esc = (v) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 const uid = () => 'u' + crypto.randomUUID().replaceAll('-', '').slice(0, 10)
-const brand =
-  '<div class="brand"><i class="mark"></i><div>Stil Infissi<small>Administrare</small></div></div>'
-const names = [
+const brand = () =>
+  '<div class="brand"><i class="mark"></i><div>Stil Infissi<small>' +
+  t('Administrare') +
+  '</small></div></div>'
+const names = () => [
   'Dashboard',
-  'Editor vizual',
-  'Pagini',
-  'Fotografii și Media',
-  'Produse',
-  'Servicii',
-  'Proiecte',
+  t('Editor vizual'),
+  t('Pagini'),
+  t('Fotografii și Media'),
+  t('Produse'),
+  t('Servicii'),
+  t('Proiecte'),
   'Design',
-  'Informații companie',
+  t('Informații companie'),
   'SEO',
-  'Istoricul modificărilor',
-  'Setări',
-  'Deconectare',
+  t('Istoricul modificărilor'),
+  t('Setări'),
+  t('Deconectare'),
 ]
 const paths = [
   'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -65,7 +68,7 @@ const page = () => state.pages[index],
   copy = structuredClone
 const notify = (m) => {
   clearTimeout(toastTimer)
-  $('#toast').textContent = m
+  $('#toast').textContent = t(m)
   toastTimer = setTimeout(() => ($('#toast').textContent = ''), 5200)
 }
 async function api(url, body) {
@@ -79,52 +82,82 @@ async function api(url, body) {
           headers: { 'X-Studio': '1', 'Content-Type': file ? body.type : 'application/json' },
           body: file ? body : JSON.stringify(body),
         },
-  )
+  ).catch(() => {
+    throw Error('Conexiune indisponibilă')
+  })
   const value = await r.json().catch(() => ({}))
   if (!r.ok) throw Error(value.error || 'Conexiune indisponibilă')
   return value
 }
 window.addEventListener('unhandledrejection', (e) => {
   notify(e.reason.message)
-  if (dialog.open) dialog.querySelector('.error').textContent = e.reason.message
+  if (dialog.open) dialog.querySelector('.error').textContent = t(e.reason.message)
 })
+function loginError(message) {
+  $('.error').dataset.issue = message
+  $('.error').textContent = t(message)
+}
 function login(reset = false) {
   root.innerHTML =
-    '<div id="auth"><form class="login">' +
-    brand +
+    '<div id="auth"><form class="login"><div class="language-row">' +
+    brand() +
+    languagePicker() +
+    '</div>' +
     '<h2>' +
-    (reset ? 'Setează parola' : 'Bine ai revenit') +
+    (reset ? t('Setează parola') : t('Bine ai revenit')) +
     '</h2><p>' +
-    (reset ? 'Folosește codul privat de activare sau de recuperare.' : 'Acces privat pentru administrator.') +
+    (reset
+      ? t('Folosește codul privat de activare sau de recuperare.')
+      : t('Acces privat pentru administrator.')) +
     '</p><label>E-mail<input type="email" name="email" autocomplete="username" required></label>' +
-    (reset ? '<label>Cod unic<input name="code" autocomplete="off" required></label>' : '') +
+    (reset ? '<label>' + t('Cod unic') + '<input name="code" autocomplete="off" required></label>' : '') +
     '<label>' +
-    (reset ? 'Parolă nouă · minimum 12 caractere' : 'Parolă') +
+    (reset ? t('Parolă nouă · minimum 12 caractere') : t('Parolă')) +
     '<input type="password" name="password" autocomplete="' +
     (reset ? 'new' : 'current') +
     '" minlength="12" maxlength="256" required></label><div class="error"></div><button class="primary">' +
-    (reset ? 'Salvează parola' : 'Autentificare') +
+    (reset ? t('Salvează parola') : t('Autentificare')) +
     '</button><button type="button" class="plain">' +
-    (reset ? 'Înapoi la autentificare' : 'Activare sau recuperare') +
+    (reset ? t('Înapoi la autentificare') : t('Activare sau recuperare')) +
     '</button></form></div>'
+  $('#language').onchange = (event) => {
+    const form = $('form')
+    const values = new FormData(form)
+    const issue = $('.error').dataset.issue
+    setLanguage(event.target.value)
+    login(reset)
+    for (const [name, value] of values) $('form').elements.namedItem(name).value = value
+    if (issue) loginError(issue)
+    $('#language').focus()
+  }
   $('.plain').onclick = () => login(!reset)
   $('form').onsubmit = async (e) => {
     e.preventDefault()
     const b = $('.primary')
     b.disabled = true
+    $('#language').disabled = true
     try {
       const r = await api('auth', Object.fromEntries(new FormData(e.target)))
       await init()
       if (r.recovery)
         popup(
-          'Păstrează acest cod privat',
-          '<p>Acest cod înlocuiește codul anterior. Salvează-l într-un manager de parole. Este necesar dacă îți uiți parola.</p><input readonly value="' +
+          t('Păstrează acest cod privat'),
+          '<p>' +
+            t(
+              'Acest cod înlocuiește codul anterior. Salvează-l într-un manager de parole. Este necesar dacă îți uiți parola.',
+            ) +
+            '</p><input readonly value="' +
             esc(r.recovery) +
             '">' +
-            btn('Descarcă acest cod', () => download('Recuperare-Stil.txt', r.recovery), 'primary'),
+            btn(
+              t('Descarcă acest cod'),
+              () => download(language === 'it' ? 'Recupero-Stil.txt' : 'Recuperare-Stil.txt', r.recovery),
+              'primary',
+            ),
         )
     } catch (err) {
-      $('.error').textContent = err.message
+      loginError(err.message)
+      $('#language').disabled = false
       b.disabled = false
     }
   }
@@ -163,17 +196,21 @@ function popup(title, body) {
     '<div class="line"><h2>' +
     esc(title) +
     '</h2>' +
-    btn('Închide', () => dialog.close(), 'plain') +
+    btn(t('Închide'), () => dialog.close(), 'plain') +
     '</div>' +
     body +
     '<p class="error"></p>'
   if (!dialog.open) dialog.showModal()
 }
-function field(label, obj, key, type = 'text', fallback = '', after) {
-  const value = obj[key] ?? fallback
+function field(label, obj, key, type = 'text', fallback = '', textIndex) {
+  const value = textIndex === undefined ? (obj[key] ?? fallback) : (obj[key] ?? fallback)[textIndex]
   const attr = bind((input) => {
-    change(() => (obj[key] = input.type === 'checkbox' ? input.checked : input.value))
-    if (after) after(input)
+    change(() => {
+      if (textIndex !== undefined) {
+        obj[key] ??= copy(fallback)
+        obj[key][textIndex] = input.value
+      } else obj[key] = input.type === 'checkbox' ? input.checked : input.value
+    })
     if (tab === 1 && !dialog.open) refresh()
   })
   const content = Array.isArray(type)
@@ -188,7 +225,21 @@ function field(label, obj, key, type = 'text', fallback = '', after) {
             '" ' +
             (value === v ? 'selected' : '') +
             '>' +
-            esc(v || 'Implicit') +
+            esc(
+              t(
+                {
+                  left: 'Stânga',
+                  center: 'Centru',
+                  right: 'Dreapta',
+                  finestre: 'Ferestre',
+                  porte: 'Uși',
+                  protezione: 'Protecție',
+                  materiali: 'Materiale',
+                }[v] ||
+                  v ||
+                  'Implicit',
+              ),
+            ) +
             '</option>',
         )
         .join('') +
@@ -215,7 +266,7 @@ function change(fn) {
 }
 function schedule() {
   pending++
-  status('Se salvează…')
+  status(t('Se salvează…'))
   clearTimeout(timer)
   timer = setTimeout(() => flush().catch((e) => notify(e.message)), 760)
 }
@@ -243,7 +294,7 @@ function flush(action, index) {
       status()
     })
     .catch((e) => {
-      status('Nesalvat · ' + e.message)
+      status(t('Nesalvat · ') + t(e.message))
       throw e
     })
   return queue
@@ -251,7 +302,7 @@ function flush(action, index) {
 function status(text) {
   if (!$('#status')) return
   $('#status').textContent =
-    text || (pending !== saved ? 'Modificări locale' : data.dirty ? 'Schiță salvată' : 'Sincronizat')
+    text || (pending !== saved ? t('Modificări locale') : data.dirty ? t('Schiță salvată') : t('Sincronizat'))
   $('#undo').disabled = !undo.length
   $('#redo').disabled = !redo.length
   $('#publish').disabled = pending === saved && !data.dirty
@@ -273,12 +324,43 @@ window.addEventListener('beforeunload', (e) => {
 async function init() {
   data = await api('state')
   state = data.draft
+  await showPanel()
+}
+async function showPanel() {
   root.innerHTML =
     '<div class="veil"></div><aside>' +
-    brand +
+    brand() +
     '<nav>' +
-    names.map((n, i) => '<button>' + icon(i) + esc(n) + '</button>').join('') +
-    '</nav></aside><div id="main"><div class="bar line"><div class="line"><button class="menu" aria-label="Meniu">☰</button><span class="sub" id="status"></span></div><div class="tools"><button id="undo" aria-label="Anulare" title="Anulare">↶</button><button id="redo" aria-label="Refacere" title="Refacere">↷</button><button id="preview">Previzualizare</button><button id="publish" class="primary">Publică modificările</button></div></div><div id="view"></div></div>'
+    names()
+      .map((n, i) => '<button>' + icon(i) + esc(n) + '</button>')
+      .join('') +
+    '</nav></aside><div id="main"><div class="bar line"><div class="line"><button class="menu" aria-label="' +
+    t('Meniu') +
+    '">☰</button>' +
+    languagePicker() +
+    '<span class="sub" id="status"></span></div><div class="tools"><button id="undo" aria-label="' +
+    t('Anulare') +
+    '" title="' +
+    t('Anulare') +
+    '">↶</button><button id="redo" aria-label="' +
+    t('Refacere') +
+    '" title="' +
+    t('Refacere') +
+    '">↷</button><button id="preview">' +
+    t('Previzualizare') +
+    '</button><button id="publish" class="primary">' +
+    t('Publică modificările') +
+    '</button></div></div><div id="view"></div></div>'
+  $('#language').onchange = async (event) => {
+    const y = window.scrollY
+    const sideY = $('#side')?.scrollTop
+    setLanguage(event.target.value)
+    $('#toast').textContent = ''
+    await showPanel()
+    if ($('#side')) $('#side').scrollTop = sideY || 0
+    window.scrollTo(0, y)
+    $('#language').focus({ preventScroll: true })
+  }
   $('.veil').onclick = () => root.classList.remove('open')
   $('.menu').onclick = () => root.classList.add('open')
   document.querySelectorAll('nav button').forEach((el, i) => (el.onclick = () => go(i)))
@@ -294,15 +376,15 @@ async function init() {
     if (
       confirm(
         data.official
-          ? 'Publici modificările pe site-ul oficial? Acestea vor fi vizibile tuturor vizitatorilor.'
-          : 'Publici toate modificările pe site-ul de test?',
+          ? t('Publici modificările pe site-ul oficial? Acestea vor fi vizibile tuturor vizitatorilor.')
+          : t('Publici toate modificările pe site-ul de test?'),
       )
     ) {
       await flush('publish')
       notify(
         data.official
-          ? 'Modificările sunt vizibile pe site-ul oficial.'
-          : 'Versiune publicată pe site-ul de test.',
+          ? t('Modificările sunt vizibile pe site-ul oficial.')
+          : t('Versiune publicată pe site-ul de test.'),
       )
       draw()
     }
@@ -312,7 +394,7 @@ async function init() {
 async function go(i, p = index, key = null) {
   root.classList.remove('open')
   if (i === 12) {
-    if (pending !== saved && !confirm('Ai modificări nesalvate. Renunți la ele?')) return
+    if (pending !== saved && !confirm(t('Ai modificări nesalvate. Renunți la ele?'))) return
     await api('logout', {})
     pending = saved
     location.reload()
@@ -355,7 +437,7 @@ async function draw() {
   view.inert = true
   view.setAttribute('aria-busy', 'true')
   document.querySelectorAll('nav button').forEach((el, i) => el.classList.toggle('active', i === tab))
-  $('#preview').textContent = preview ? 'Înapoi la editare' : 'Previzualizare'
+  $('#preview').textContent = preview ? t('Înapoi la editare') : t('Previzualizare')
   status()
   try {
     if ([1, 4, 5, 6].includes(tab)) {
@@ -377,12 +459,19 @@ async function draw() {
   actions.clear()
   if (tab === 0) {
     view.innerHTML =
-      '<div class="eyebrow">Spațiu privat · ' +
-      (data.official ? 'Site oficial' : 'Versiune de test') +
+      '<div class="eyebrow">' +
+      t('Spațiu privat · ') +
+      (data.official ? t('Site oficial') : t('Versiune de test')) +
       '</div>' +
       head('Dashboard', 'Stil Infissi   /   ' + data.email) +
-      '<div class="hero"><div><div class="eyebrow">Site în italiană</div><h2>Editează direct în pagină.</h2><p>Selectează un text, un buton sau o fotografie. Verifică schița înainte de publicare.</p>' +
-      row(btn('Deschide editorul →', () => go(1, 0))) +
+      '<div class="hero"><div><div class="eyebrow">' +
+      t('Site în italiană') +
+      '</div><h2>' +
+      t('Editează direct în pagină.') +
+      '</h2><p>' +
+      t('Selectează un text, un buton sau o fotografie. Verifică schița înainte de publicare.') +
+      '</p>' +
+      row(btn(t('Deschide editorul →'), () => go(1, 0))) +
       '</div><img src="/images/vetrate-angolo-giardino-900.webp" alt=""></div><div class="grid">' +
       [
         [2, state.pages.length],
@@ -390,17 +479,17 @@ async function draw() {
         [10, data.history.length],
       ]
         .map(([i, count]) =>
-          panel(names[i], '<span class="count">' + count + '</span>' + btn('Deschide →', () => go(i))),
+          panel(names()[i], '<span class="count">' + count + '</span>' + btn(t('Deschide →'), () => go(i))),
         )
         .join('') +
       '</div>' +
-      panel('Ultima activitate', historyLine(data.history[0], 0, false)) +
+      panel(t('Ultima activitate'), historyLine(data.history[0], 0, false)) +
       backup()
   } else if (tab === 1) editor()
   else if (tab === 2)
     view.innerHTML =
-      head('Pagini', 'Gestionează structura site-ului și adresele paginilor.') +
-      row(btn('+ Pagină nouă', () => addPage(), 'primary')) +
+      head(t('Pagini'), t('Gestionează structura site-ului și adresele paginilor.')) +
+      row(btn(t('+ Pagină nouă'), () => addPage(), 'primary')) +
       state.pages
         .map(
           (p, i) =>
@@ -408,22 +497,24 @@ async function draw() {
             esc(p.name) +
             '<br><small>/' +
             esc(p.slug) +
-            (p.hidden ? ' · Ascunsă' : '') +
+            (p.hidden ? t(' · Ascunsă') : '') +
             '</small></b><div class="tools">' +
-            btn('Editează', () => go(1, i)) +
-            btn('Opțiuni', () => go(9, i)) +
-            btn('Duplică', () => addPage(p)) +
-            (i ? btn('Șterge', () => remove(state.pages, i), 'danger') : '') +
+            btn(t('Editează'), () => go(1, i)) +
+            btn(t('Opțiuni'), () => go(9, i)) +
+            btn(t('Duplică'), () => addPage(p)) +
+            (i ? btn(t('Șterge'), () => remove(state.pages, i), 'danger') : '') +
             '</div></div>',
         )
         .join('')
   else if (tab === 3)
     view.innerHTML =
       head(
-        names[3],
-        'Fișiere locale și imagini externe utilizate în șabloane. Eliminarea din bibliotecă păstrează versiunile existente.',
+        names()[3],
+        t(
+          'Fișiere locale și imagini externe utilizate în șabloane. Eliminarea din bibliotecă păstrează versiunile existente.',
+        ),
       ) +
-      row(btn('+ Încarcă fotografie', () => upload(), 'primary')) +
+      row(btn(t('+ Încarcă fotografie'), () => upload(), 'primary')) +
       '<div class="grid">' +
       files()
         .map(
@@ -436,11 +527,11 @@ async function draw() {
             esc(f.name.slice(0, 52)) +
             '</h3>' +
             row(
-              btn('Detalii', () => mediaInfo(f)) +
+              btn(t('Detalii'), () => mediaInfo(f)) +
                 btn(
-                  'Elimină',
+                  t('Elimină'),
                   () => {
-                    if (confirm('Elimini din bibliotecă?')) {
+                    if (confirm(t('Elimini din bibliotecă?'))) {
                       change(() => state.removed.push(f.src))
                       draw()
                     }
@@ -454,37 +545,40 @@ async function draw() {
       '</div>'
   else if (tab === 4 || tab === 5)
     view.innerHTML =
-      head(names[tab], 'Editează cardurile și ordinea lor pe pagina principală.') +
+      head(names()[tab], t('Editează cardurile și ordinea lor pe pagina principală.')) +
       collections(tab === 4 ? 'produs' : 'serviciu')
   else if (tab === 6)
     view.innerHTML =
       head(
-        'Proiecte',
-        'Adaugă lucrări documentate ca secțiuni pe pagina aleasă. Galeria de inspirație rămâne separată.',
+        t('Proiecte'),
+        t('Adaugă lucrări documentate ca secțiuni pe pagina aleasă. Galeria de inspirație rămâne separată.'),
       ) +
       choosePage() +
-      row(btn('+ Adaugă proiect', () => addBlock('proiect'), 'primary')) +
+      row(btn(t('+ Adaugă proiect'), () => addBlock('proiect'), 'primary')) +
       blocks(true)
   else if (tab === 7)
     view.innerHTML =
-      head('Design', 'Setările se aplică tuturor paginilor. Verifică și tema închisă înainte de publicare.') +
+      head(
+        'Design',
+        t('Setările se aplică tuturor paginilor. Verifică și tema închisă înainte de publicare.'),
+      ) +
       panel(
-        'Identitate vizuală',
+        t('Identitate vizuală'),
         imageOption('Logo', state.theme, 'logo') + imageOption('Favicon', state.theme, 'icon'),
       ) +
       panel(
-        'Stil general',
+        t('Stil general'),
         font(state.theme) +
           '<div class="compact">' +
-          field('Culoare titluri', state.theme, 'brand', 'color', '#21466b') +
-          field('Fundal pagină', state.theme, 'bg', 'color', '#ffffff') +
-          field('Culoare butoane', state.theme, 'button', 'color', '#21466b') +
-          field('Rotunjire butoane · px', state.theme, 'radius', 'number') +
-          field('Tranziții · ms', state.theme, 'duration', 'number') +
+          field(t('Culoare titluri'), state.theme, 'brand', 'color', '#21466b') +
+          field(t('Fundal pagină'), state.theme, 'bg', 'color', '#ffffff') +
+          field(t('Culoare butoane'), state.theme, 'button', 'color', '#21466b') +
+          field(t('Rotunjire butoane · px'), state.theme, 'radius', 'number') +
+          field(t('Tranziții · ms'), state.theme, 'duration', 'number') +
           '</div>' +
-          field('Oprește animațiile', state.theme, 'still', 'checkbox') +
-          btn('Restabilește designul inițial', () => {
-            if (confirm('Resetezi stilurile globale?')) {
+          field(t('Oprește animațiile'), state.theme, 'still', 'checkbox') +
+          btn(t('Restabilește designul inițial'), () => {
+            if (confirm(t('Resetezi stilurile globale?'))) {
               change(() => (state.theme = {}))
               draw()
             }
@@ -493,24 +587,26 @@ async function draw() {
   else if (tab === 8)
     view.innerHTML =
       head(
-        names[8],
-        'Numerele și linkurile originale se actualizează automat. Câmpurile suplimentare completate apar în subsol.',
+        names()[8],
+        t(
+          'Numerele și linkurile originale se actualizează automat. Câmpurile suplimentare completate apar în subsol.',
+        ),
       ) +
       panel(
-        'Contact',
+        t('Contact'),
         '<div class="compact">' +
           Object.entries({
-            telefon: 'Telefon cu prefix',
-            whatsapp: 'WhatsApp cu prefix',
+            telefon: t('Telefon cu prefix'),
+            whatsapp: t('WhatsApp cu prefix'),
             email: 'E-mail',
-            adresa: 'Stradă și număr',
-            oras: 'Cod poștal, oraș și țară',
+            adresa: t('Stradă și număr'),
+            oras: t('Cod poștal, oraș și țară'),
             harta: 'Google Maps',
-            program: 'Program de lucru',
+            program: t('Program de lucru'),
             facebook: 'Facebook',
             instagram: 'Instagram',
-            social: 'Altă rețea socială',
-            juridic: 'Informații juridice',
+            social: t('Altă rețea socială'),
+            juridic: t('Informații juridice'),
           })
             .map(([k, l]) => field(l, state.company, k))
             .join('') +
@@ -519,36 +615,42 @@ async function draw() {
   else if (tab === 9) {
     const p = page()
     view.innerHTML =
-      head('SEO și opțiuni', 'Selectează pagina. Textele alternative se editează direct pe imagini.') +
+      head(t('SEO și opțiuni'), t('Selectează pagina. Textele alternative se editează direct pe imagini.')) +
       row(choosePage()) +
       panel(
-        'Pagină',
-        field('Nume', p, 'name') +
+        t('Pagină'),
+        field(t('Nume'), p, 'name') +
           (index
-            ? field('Adresă URL după /', p, 'slug') + field('Ascunde pagina', p, 'hidden', 'checkbox')
-            : '<p>Pagina principală folosește adresa /</p>') +
-          field('Adaugă link suplimentar în meniul principal', p, 'nav', 'checkbox') +
-          field('Titlu SEO', p, 'title') +
-          field('Meta descriere', p, 'description', 'textarea') +
-          imageOption('Imagine de distribuire', p, 'share') +
-          btn('Editează conținutul', () => go(1)),
+            ? field(t('Adresă URL după /'), p, 'slug') + field(t('Ascunde pagina'), p, 'hidden', 'checkbox')
+            : '<p>' + t('Pagina principală folosește adresa /') + '</p>') +
+          field(t('Adaugă link suplimentar în meniul principal'), p, 'nav', 'checkbox') +
+          field(t('Titlu SEO'), p, 'title') +
+          field(t('Meta descriere'), p, 'description', 'textarea') +
+          imageOption(t('Imagine de distribuire'), p, 'share') +
+          btn(t('Editează conținutul'), () => go(1)),
       )
   } else if (tab === 10)
     view.innerHTML =
-      head(names[10], 'Ultimele 60 de salvări și importul inițial. Restaurarea creează o schiță privată.') +
-      data.history.map((v, i) => historyLine(v, i, true)).join('')
+      head(
+        names()[10],
+        t('Ultimele 60 de salvări și importul inițial. Restaurarea creează o schiță privată.'),
+      ) + data.history.map((v, i) => historyLine(v, i, true)).join('')
   else
     view.innerHTML =
-      head('Setări', 'Administrator unic · ' + data.email) +
+      head(t('Setări'), t('Administrator unic · ') + data.email) +
       panel(
-        'Securitate',
-        '<p>Pentru a schimba parola, deconectează-te și folosește codul privat de recuperare. Toate sesiunile existente vor expira.</p>' +
-          btn('Deconectare', () => go(12)),
+        t('Securitate'),
+        '<p>' +
+          t(
+            'Pentru a schimba parola, deconectează-te și folosește codul privat de recuperare. Toate sesiunile existente vor expira.',
+          ) +
+          '</p>' +
+          btn(t('Deconectare'), () => go(12)),
       ) +
       panel(
-        'Stocare',
+        t('Stocare'),
         '<p>' +
-          (data.cloud ? 'PostgreSQL · server extern' : 'SQLite · disc persistent în mediul de test') +
+          (data.cloud ? t('PostgreSQL · server extern') : t('SQLite · disc persistent în mediul de test')) +
           '</p>',
       ) +
       backup()
@@ -556,37 +658,40 @@ async function draw() {
 }
 function backup() {
   return panel(
-    'Copie de siguranță',
+    t('Copie de siguranță'),
     row(
-      btn('Descarcă arhiva ZIP', async () => {
+      btn(t('Descarcă arhiva ZIP'), async () => {
         await flush()
         location.href = '/admin/backup'
-      }) + btn('Exportă schița locală', () => download('schita.json', JSON.stringify(state))),
+      }) +
+        btn(t('Exportă schița locală'), () =>
+          download(language === 'it' ? 'bozza.json' : 'schita.json', JSON.stringify(state)),
+        ),
     ),
   )
 }
 function historyLine(v, i, restore) {
   return (
     '<div class="entry"><b>' +
-    esc(v.label) +
+    esc(t(v.label)) +
     '<br><small>' +
-    new Date(v.date).toLocaleString('ro-RO') +
+    new Date(v.date).toLocaleString(language === 'it' ? 'it-IT' : 'ro-RO') +
     '</small></b>' +
     (restore
-      ? btn('Restaurează', async () => {
-          if (!confirm('Încarci această versiune în schiță?')) return
+      ? btn(t('Restaurează'), async () => {
+          if (!confirm(t('Încarci această versiune în schiță?'))) return
           await flush()
           const n = data.history.findIndex((x) => x.date === v.date)
           await flush('restore', n)
           index = 0
           go(1)
         })
-      : btn('Istoric', () => go(10))) +
+      : btn(t('Istoric'), () => go(10))) +
     '</div>'
   )
 }
 function addPage(base) {
-  const name = prompt('Numele paginii în italiană')
+  const name = prompt(t('Numele paginii în italiană'))
   if (!name?.trim()) return
   const p = copy(base || data.templates[0])
   Object.assign(p, {
@@ -613,7 +718,7 @@ function addPage(base) {
   go(9, state.pages.length - 1)
 }
 function remove(list, i) {
-  if (confirm('Ștergi elementul din schiță?')) {
+  if (confirm(t('Ștergi elementul din schiță?'))) {
     change(() => list.splice(i, 1))
     index = Math.min(index, state.pages.length - 1)
     selected = null
@@ -640,9 +745,9 @@ function editor() {
     choosePage() +
     '<div class="tools">' +
     [
-      ['Automat', 0],
-      ['Telefon', 390],
-      ['Tabletă', 820],
+      [t('Automat'), 0],
+      [t('Telefon'), 390],
+      [t('Tabletă'), 820],
       ['Desktop', 1440],
     ]
       .map(([label, n]) =>
@@ -658,11 +763,13 @@ function editor() {
       .join('') +
     '</div></div><div class="row"><small>' +
     (preview
-      ? 'Previzualizare privată · Interacționează cu pagina'
-      : 'Apasă pe un element pentru editare. Navigarea și animațiile sunt active în previzualizare.') +
+      ? t('Previzualizare privată · Interacționează cu pagina')
+      : t('Apasă pe un element pentru editare. Navigarea și animațiile sunt active în previzualizare.')) +
     '</small></div><div class="workspace" ' +
     (preview ? 'style="display:block"' : '') +
-    '><div class="stage"><iframe title="Pagină"' +
+    '><div class="stage"><iframe title="' +
+    t('Pagină') +
+    '"' +
     frameSrc +
     '></iframe></div><div id="side"></div></div>'
   const f = $('iframe'),
@@ -735,7 +842,21 @@ function refresh() {
     fillFrame($('iframe'))
   }, 300)
 }
-const edit = (k) => (page().edits[k] ??= {})
+// Rebuilding the translated controls or selecting an element must not create an edit.
+function edit(key) {
+  const { edits } = page()
+  if (edits[key]) return edits[key]
+  return new Proxy(
+    {},
+    {
+      set(target, property, value) {
+        target[property] = value
+        edits[key] = target
+        return true
+      },
+    },
+  )
+}
 function side() {
   const box = $('#side'),
     p = page(),
@@ -747,26 +868,33 @@ function side() {
       blk = p.blocks.find((b) => b.key === f.block)
     const text = f.text
       .map((s, i) => {
-        v.text ??= copy(f.text)
         return field(
-          'Text' + (f.text.length > 1 ? ' ' + (i + 1) : ''),
-          v.text,
-          i,
+          t('Text') + (f.text.length > 1 ? ' ' + (i + 1) : ''),
+          v,
+          'text',
           s.length > 50 ? 'textarea' : 'text',
+          f.text,
+          i,
         )
       })
       .join('')
     let props = text
-    if (f.link !== undefined) props += field('Destinație', v, 'href', 'text', f.link)
-    if (f.label !== undefined) props += field('Etichetă accesibilă', v, 'label', 'text', f.label)
+    if (f.link !== undefined) props += field(t('Destinație'), v, 'href', 'text', f.link)
+    if (f.label !== undefined) props += field(t('Etichetă accesibilă'), v, 'label', 'text', f.label)
     if (f.category)
-      props += field('Categorie', v, 'category', ['finestre', 'porte', 'protezione', 'materiali'], f.category)
+      props += field(
+        t('Categorie'),
+        v,
+        'category',
+        ['finestre', 'porte', 'protezione', 'materiali'],
+        f.category,
+      )
     if (f.src !== undefined) {
       props +=
         (f.src ? '<img class="thumb" src="' + esc(f.src) + '" alt="">' : '') +
         row(
           btn(
-            'Alege fotografia',
+            t('Alege fotografia'),
             () =>
               picker((file) => {
                 change(() => {
@@ -779,13 +907,13 @@ function side() {
             'primary',
           ),
         ) +
-        field('Text alternativ', v, 'alt', 'text', f.alt) +
+        field(t('Text alternativ'), v, 'alt', 'text', f.alt) +
         '<div class="compact">' +
-        field('Orizontal %', v, 'x', 'number', 50) +
-        field('Vertical %', v, 'y', 'number', 50) +
+        field(t('Orizontal %'), v, 'x', 'number', 50) +
+        field(t('Vertical %'), v, 'y', 'number', 50) +
         '</div>' +
-        btn(v.hidden ? 'Afișează imaginea' : 'Elimină imaginea', () => {
-          if (v.hidden || confirm('Ascunzi această fotografie?')) {
+        btn(v.hidden ? t('Afișează imaginea') : t('Elimină imaginea'), () => {
+          if (v.hidden || confirm(t('Ascunzi această fotografie?'))) {
             change(() => (v.hidden = !v.hidden))
             draw()
           }
@@ -793,40 +921,42 @@ function side() {
     }
     if (blk)
       props += row(
-        btn('Secțiune', () => pick(model.titles[blk.key].key)) +
-          btn(blk.hidden ? 'Reactivează' : 'Ascunde', () => {
+        btn(t('Secțiune'), () => pick(model.titles[blk.key].key)) +
+          btn(blk.hidden ? t('Reactivează') : t('Ascunde'), () => {
             change(() => (blk.hidden = !blk.hidden))
             draw()
           }),
       )
     if (f.item)
-      props += btn('Opțiuni card', () =>
+      props += btn(t('Opțiuni card'), () =>
         cardDialog(
           Object.entries(model.fields).filter(([id, a]) => a.item === f.item),
-          'Opțiuni card',
+          t('Opțiuni card'),
         ),
       )
     let styles =
       font(v) +
-      field('Aliniere', v, 'align', ['', 'left', 'center', 'right']) +
+      field(t('Aliniere'), v, 'align', ['', 'left', 'center', 'right']) +
       '<div class="compact">' +
-      field('Mărime · px', v, 'size', 'number') +
-      field('Culoare', v, 'color', 'color', '#21466b') +
-      field('Fundal', v, 'bg', 'color', '#ffffff') +
-      field('Spațiere · px', v, 'space', 'number') +
-      field('Lățime %', v, 'width', 'number') +
-      field('Înălțime · px', v, 'height', 'number') +
+      field(t('Mărime · px'), v, 'size', 'number') +
+      field(t('Culoare'), v, 'color', 'color', '#21466b') +
+      field(t('Fundal'), v, 'bg', 'color', '#ffffff') +
+      field(t('Spațiere · px'), v, 'space', 'number') +
+      field(t('Lățime %'), v, 'width', 'number') +
+      field(t('Înălțime · px'), v, 'height', 'number') +
       '</div>' +
-      imageOption('Fundal foto', v, 'background')
+      imageOption(t('Fundal foto'), v, 'background')
     content = panel(
-      'Element selectat',
-      row(btn('← Structură', () => pick(null))) +
+      t('Element selectat'),
+      row(btn(t('← Structură'), () => pick(null))) +
         props +
-        '<details><summary>Aspect și dimensiuni</summary>' +
+        '<details><summary>' +
+        t('Aspect și dimensiuni') +
+        '</summary>' +
         styles +
         '</details>' +
-        btn('Resetează elementul', () => {
-          if (confirm('Elimini modificările acestui element?')) {
+        btn(t('Resetează elementul'), () => {
+          if (confirm(t('Elimini modificările acestui element?'))) {
             change(() => delete p.edits[k])
             draw()
           }
@@ -836,16 +966,20 @@ function side() {
   box.innerHTML =
     content +
     panel(
-      'Secțiuni',
+      t('Secțiuni'),
       blocks(false) +
         row(
-          btn('+ Text și imagine', () => addBlock('text')) +
-            btn('+ Serviciu', () => addBlock('serviciu')) +
-            btn('+ Proiect', () => addBlock('proiect')),
+          btn(t('+ Text și imagine'), () => addBlock('text')) +
+            btn(t('+ Serviciu'), () => addBlock('serviciu')) +
+            btn(t('+ Proiect'), () => addBlock('proiect')),
         ),
     ) +
     collections('galerie') +
-    '<details><summary>Toate elementele și mesajele</summary><input type="search" placeholder="Caută în pagină" id="search">' +
+    '<details><summary>' +
+    t('Toate elementele și mesajele') +
+    '</summary><input type="search" placeholder="' +
+    t('Caută în pagină') +
+    '" id="search">' +
     Object.entries(model.fields)
       .map(([k, a]) =>
         btn(
@@ -884,7 +1018,7 @@ function blocks(projects) {
         i,
         (b.hidden ? '○ ' : '') + meta.title,
         () => (tab === 1 ? pick(meta.key) : go(1, index, meta.key)),
-        btn(b.hidden ? 'Arată' : 'Ascunde', () => {
+        btn(b.hidden ? t('Arată') : t('Ascunde'), () => {
           change(() => (b.hidden = !b.hidden))
           draw()
         }),
@@ -909,11 +1043,11 @@ function entry(list, i, title, open, extra = '', src = '') {
     '<b>' +
     esc(title) +
     '</b><div class="tools">' +
-    btn('Editează', open) +
+    btn(t('Editează'), open) +
     extra +
     btn('↑', () => move(list, i, i - 1), '', !i) +
     btn('↓', () => move(list, i, i + 1), '', i === list.length - 1) +
-    btn('Șterge', () => remove(list, i), 'danger') +
+    btn(t('Șterge'), () => remove(list, i), 'danger') +
     '</div></div>'
   )
 }
@@ -977,27 +1111,27 @@ function collections(type) {
           const title =
             fields.find(([id, f]) => /^h[1-4]$/.test(f.tag))?.[1]?.title ||
             fields.find(([id, f]) => f.text.length)?.[1]?.title ||
-            'Card'
+            t('Card')
           const open = () => cardDialog(fields, title)
           return entry(
             list,
             i,
             title,
             open,
-            btn('Duplică', () => duplicate(item, list)),
+            btn(t('Duplică'), () => duplicate(item, list)),
             photo?.src,
           )
         })
         .join('')
       return panel(
         type === 'produs'
-          ? 'Catalog'
+          ? t('Catalog')
           : type === 'galerie'
-            ? 'Galerie foto'
+            ? t('Galerie foto')
             : list[0] && Object.values(model.fields).find((f) => f.item === list[0].key)?.block
               ? model.titles[Object.values(model.fields).find((f) => f.item === list[0].key).block].title
-              : 'Servicii',
-        part + btn('+ Adaugă', () => duplicate(template, list, true), 'primary'),
+              : t('Servicii'),
+        part + btn(t('+ Adaugă'), () => duplicate(template, list, true), 'primary'),
       )
     })
     .join('')
@@ -1014,7 +1148,7 @@ function duplicate(item, list, fresh = false) {
   draw().then(() =>
     cardDialog(
       Object.entries(model.fields).filter(([id, f]) => f.item === key),
-      'Card nou',
+      t('Card nou'),
     ),
   )
 }
@@ -1023,29 +1157,37 @@ function cardDialog(fields, title) {
   for (const [k, f] of fields) {
     const v = edit(k)
     if (f.category)
-      html += field('Categorie', v, 'category', ['finestre', 'porte', 'protezione', 'materiali'], f.category)
+      html += field(
+        t('Categorie'),
+        v,
+        'category',
+        ['finestre', 'porte', 'protezione', 'materiali'],
+        f.category,
+      )
     if (f.src !== undefined)
-      html += imageOption('Imagine', v, 'src', f.src) + field('Text alternativ', v, 'alt', 'text', f.alt)
+      html +=
+        imageOption(t('Imagine'), v, 'src', f.src) + field(t('Text alternativ'), v, 'alt', 'text', f.alt)
     if (f.text.length) {
-      v.text ??= copy(f.text)
       html += f.text
         .map((s, i) =>
           field(
-            f.tag === 'p' ? 'Descriere' : f.tag === 'h3' ? 'Titlu' : 'Text',
-            v.text,
-            i,
+            f.tag === 'p' ? t('Descriere') : f.tag === 'h3' ? t('Titlu') : t('Text'),
+            v,
+            'text',
             s.length > 60 ? 'textarea' : 'text',
+            f.text,
+            i,
           ),
         )
         .join('')
     }
-    if (f.link !== undefined) html += field('Destinație', v, 'href', 'text', f.link)
+    if (f.link !== undefined) html += field(t('Destinație'), v, 'href', 'text', f.link)
   }
   popup(
     title,
     html +
       btn(
-        'Gata',
+        t('Gata'),
         () => {
           dialog.close()
           draw()
@@ -1066,7 +1208,7 @@ function imageOption(title, obj, key, fallback) {
     '</b>' +
     (src ? '<img class="thumb" alt="" src="' + esc(src) + '">' : '') +
     row(
-      btn('Alege ' + title.toLowerCase(), () =>
+      btn(t('Alege ') + title.toLocaleLowerCase(language), () =>
         picker((file) => {
           change(() => {
             obj[key] = file.src
@@ -1076,8 +1218,8 @@ function imageOption(title, obj, key, fallback) {
         }),
       ) +
         (obj[key]
-          ? btn('Resetează', () => {
-              if (confirm('Revii la varianta inițială?')) {
+          ? btn(t('Resetează'), () => {
+              if (confirm(t('Revii la varianta inițială?'))) {
                 change(() => delete obj[key])
                 draw()
               }
@@ -1093,8 +1235,8 @@ function picker(done) {
     done(f)
   }
   popup(
-    'Alege o fotografie',
-    row(btn('+ Încarcă și decupează', () => upload(accept), 'primary')) +
+    t('Alege o fotografie'),
+    row(btn(t('+ Încarcă și decupează'), () => upload(accept), 'primary')) +
       '<div class="library">' +
       files()
         .map(
@@ -1118,22 +1260,22 @@ function mediaInfo(f) {
     obj = f
   }
   popup(
-    'Detalii fotografie',
+    t('Detalii fotografie'),
     '<img class="thumb" src="' +
       esc(f.src) +
       '" alt="">' +
-      field('Denumire', obj, 'name') +
-      field('Text alternativ implicit', obj, 'alt') +
+      field(t('Denumire'), obj, 'name') +
+      field(t('Text alternativ implicit'), obj, 'alt') +
       row(
-        btn('Salvează', () => {
+        btn(t('Salvează'), () => {
           dialog.close()
           draw()
         }) +
-          btn('Decupează o copie', async () => {
+          btn(t('Decupează o copie'), async () => {
             const src = f.src.startsWith('http') ? '/admin/source/' + data.mediaSrcs.indexOf(f.src) : f.src
             const response = await fetch(src)
             if (!response.ok)
-              throw Error('Sursa nu poate fi descărcată. Încarcă originalul de pe dispozitiv.')
+              throw Error(t('Sursa nu poate fi descărcată. Încarcă originalul de pe dispozitiv.'))
             return crop(await response.blob(), obj.name, null, obj.alt)
           }),
       ),
@@ -1151,13 +1293,23 @@ function upload(done) {
 }
 async function crop(file, name, done, alt = '') {
   const img = await createImageBitmap(file).catch(() => null)
-  if (!img) throw Error('Format incompatibil. Alege o fotografie JPEG, PNG sau WebP.')
+  if (!img) throw Error(t('Format incompatibil. Alege o fotografie JPEG, PNG sau WebP.'))
   popup(
-    'Încadrare',
-    '<canvas></canvas><div class="compact"><label>Format<select id="ratio"><option value="0">Original</option><option value="1.5">3 × 2</option><option value="1">Pătrat</option><option value="1.778">16 × 9</option><option value=".75">Portret</option></select></label><label>Lățime · px<input id="pixels" type="number" min="64" max="2400" value="' +
+    t('Încadrare'),
+    '<canvas></canvas><div class="compact"><label>' +
+      t('Format') +
+      '<select id="ratio"><option value="0">' +
+      t('Original') +
+      '</option><option value="1.5">3 × 2</option><option value="1">' +
+      t('Pătrat') +
+      '</option><option value="1.778">16 × 9</option><option value=".75">' +
+      t('Portret') +
+      '</option></select></label><label>' +
+      t('Lățime · px') +
+      '<input id="pixels" type="number" min="64" max="2400" value="' +
       Math.min(img.width, 2000) +
       '"></label></div>' +
-      ['Zoom', 'Orizontal', 'Vertical']
+      ['Zoom', t('Orizontal'), t('Vertical')]
         .map(
           (l, i) =>
             '<label>' +
@@ -1169,9 +1321,13 @@ async function crop(file, name, done, alt = '') {
             '"></label>',
         )
         .join('') +
-      '<label>Text alternativ în italiană<input id="alt" value="' +
+      '<label>' +
+      t('Text alternativ în italiană') +
+      '<input id="alt" value="' +
       esc(alt) +
-      '"></label><button class="primary" id="apply">Salvează fotografia</button>',
+      '"></label><button class="primary" id="apply">' +
+      t('Salvează fotografia') +
+      '</button>',
   )
   const canvas = $('canvas')
   function paint() {
@@ -1200,7 +1356,7 @@ async function crop(file, name, done, alt = '') {
     e.target.disabled = true
     try {
       const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.94))
-      if (!blob) throw Error('Nu am putut procesa fotografia.')
+      if (!blob) throw Error(t('Nu am putut procesa fotografia.'))
       const f = { ...(await api('upload', blob)), name, alt: $('#alt').value }
       change(() => state.library.unshift(f))
       img.close()
@@ -1226,6 +1382,8 @@ window.addEventListener('focus', async () => {
   redo = []
   index = Math.min(index, state.pages.length - 1)
   await draw()
-  notify('Schiță actualizată de pe alt dispozitiv.')
+  notify(t('Schiță actualizată de pe alt dispozitiv.'))
 })
+setLanguage(language)
+root.textContent = t('Se încarcă…')
 init().catch(() => login())

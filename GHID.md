@@ -1,5 +1,11 @@
 # Stil Infissi · Administrare
 
+## Limba interfeței · Lingua dell’interfaccia
+
+Alege **Română** sau **Italiano** din selectorul de sus, înainte sau după autentificare. Browserul reține alegerea pe dispozitivul respectiv dacă permite stocarea locală. Limba inițială este româna. Schimbarea limbii păstrează schița și lasă textele site-ului în italiană.
+
+Seleziona **Italiano** o **Română** in alto, prima o dopo l’accesso. Il browser ricorda la lingua su questo dispositivo se consente il salvataggio locale. La scelta riguarda solo il pannello di amministrazione e conserva la bozza.
+
 ## Prima conectare
 
 1. Deschide /admin în browserul tău. În versiunea de test, deschide linkul privat din conversație într-o filă separată.

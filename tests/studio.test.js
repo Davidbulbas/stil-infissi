@@ -10,6 +10,10 @@ import { initial, render, validate } from '../studio/model.js'
 process.env.STUDIO_DIR = mkdtempSync(join(tmpdir(), 'stil-test-'))
 process.env.STUDIO_HTTP = 'localhost'
 delete process.env.STUDIO_DATABASE_URL
+delete process.env.VERCEL
+delete process.env.VERCEL_ENV
+delete process.env.STUDIO_MODE
+process.env.NODE_ENV = 'test'
 const { provision, token } = await import('../studio/db.js')
 const { default: app } = await import('../studio/server.js')
 test('Paginile inițiale își păstrează textele și imaginile', () => {

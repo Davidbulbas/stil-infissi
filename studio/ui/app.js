@@ -291,9 +291,19 @@ async function init() {
     draw()
   }
   $('#publish').onclick = async () => {
-    if (confirm('Publici toate modificările pe site-ul de test?')) {
+    if (
+      confirm(
+        data.official
+          ? 'Publici modificările pe site-ul oficial? Acestea vor fi vizibile tuturor vizitatorilor.'
+          : 'Publici toate modificările pe site-ul de test?',
+      )
+    ) {
       await flush('publish')
-      notify('Versiune publicată pe site-ul de test.')
+      notify(
+        data.official
+          ? 'Modificările sunt vizibile pe site-ul oficial.'
+          : 'Versiune publicată pe site-ul de test.',
+      )
       draw()
     }
   }
@@ -367,7 +377,9 @@ async function draw() {
   actions.clear()
   if (tab === 0) {
     view.innerHTML =
-      '<div class="eyebrow">Spațiu privat · Versiune de test</div>' +
+      '<div class="eyebrow">Spațiu privat · ' +
+      (data.official ? 'Site oficial' : 'Versiune de test') +
+      '</div>' +
       head('Dashboard', 'Stil Infissi   /   ' + data.email) +
       '<div class="hero"><div><div class="eyebrow">Site în italiană</div><h2>Editează direct în pagină.</h2><p>Selectează un text, un buton sau o fotografie. Verifică schița înainte de publicare.</p>' +
       row(btn('Deschide editorul →', () => go(1, 0))) +

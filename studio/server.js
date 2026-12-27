@@ -13,6 +13,8 @@ app.disable('x-powered-by')
 const error = (status, message) => {
   throw Object.assign(Error(message), { status })
 }
+const official = process.env.VERCEL_ENV === 'production' || process.env.STUDIO_MODE === 'production'
+if (official && !cloud) throw Error('Production requires a dedicated PostgreSQL database')
 const secure = process.env.STUDIO_HTTP !== 'localhost' || cloud
 const cookie = secure ? '__Host-stil' : 'stil-test'
 const options = { httpOnly: true, secure, sameSite: 'lax', path: '/' }
@@ -27,7 +29,7 @@ app.use((req, res, next) => {
     'X-Frame-Options': 'SAMEORIGIN',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   })
-  if (/^\/(admin|preview|media)(\/|$)/i.test(req.path))
+  if (!official || /^\/(admin|preview|media)(\/|$)/i.test(req.path))
     res.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
   if (req.method === 'POST' && (req.get('x-studio') !== '1' || req.get('sec-fetch-site') === 'cross-site'))
     return res.sendStatus(403)
@@ -41,6 +43,10 @@ app.use((req, res, next) => {
 })
 app.use('/images', express.static('images', { index: false, redirect: false }))
 app.use(express.json({ limit: '1500kb' }))
+app.get('/healthz', async (req, res) => {
+  const ready = await first('select 1 as ok from studio_site s join studio_owner o on s.id=o.id where s.id=1')
+  res.status(ready ? 200 : 503).json({ ready: !!ready })
+})
 app.get('/favicon.ico', (req, res) => res.status(204).end())
 app.get('/robots.txt', (req, res) =>
   res.type('text/plain').send('User-agent: *\nDisallow: /admin\nDisallow: /preview/\n'),
@@ -116,7 +122,7 @@ app.get('/admin/revision', async (req, res) =>
   res.json(await first('select rev from studio_site where id=1')),
 )
 app.get('/admin/state', async (req, res) =>
-  res.json({ ...info(await read()), email: req.email, mediaSrcs, cloud, templates: initial.pages }),
+  res.json({ ...info(await read()), email: req.email, mediaSrcs, cloud, official, templates: initial.pages }),
 )
 app.post('/admin/render', (req, res) => {
   const { state, index } = req.body
@@ -247,16 +253,14 @@ app.get(/^\/(preview\/)?[a-z0-9.-]*$/, async (req, res) => {
 })
 app.use((e, req, res, next) => {
   if (res.headersSent) return next(e)
-  res
-    .status(e.status || 500)
-    .json({
-      error:
-        e.status && e.status !== 413
-          ? e.message
-          : e.status === 413
-            ? 'Fișier prea mare'
-            : 'Operația a eșuat. Verifică serverul și încearcă din nou.',
-    })
+  res.status(e.status || 500).json({
+    error:
+      e.status && e.status !== 413
+        ? e.message
+        : e.status === 413
+          ? 'Fișier prea mare'
+          : 'Operația a eșuat. Verifică serverul și încearcă din nou.',
+  })
 })
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
   app.listen(Number(process.env.PORT) || 3000, process.env.HOST || '0.0.0.0')
